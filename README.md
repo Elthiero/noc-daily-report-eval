@@ -137,15 +137,17 @@ python run_eval.py --models <provider/model> --trials 3 --budget-usd 2   # OpenR
 ```
 
 Not sure which model ids exist? `python list_models.py openrouter --free` lists
-free OpenRouter text models, and `python list_models.py adaption` lists the
-models your Adaption key can call.
+free OpenRouter text models; `python list_models.py adaption|openai|anthropic|gemini`
+lists the models your key can call, with the prefix to use.
 
 Supported prefixes: `adaption:`, `openai:`, `anthropic:`, `gemini:`,
 `deepseek:`, `kimi:` (each with its own key variable, see `.env.example`), and
 no prefix for OpenRouter or any OpenAI-compatible endpoint (`EVAL_BASE_URL`).
-The runner stops before starting if a needed key is missing. Only OpenRouter
-reports cost in USD; for other providers the token usage is saved in every
-transcript.
+The runner stops before starting if a needed key is missing. OpenRouter
+reports cost in USD. For OpenAI, Anthropic, Gemini, DeepSeek and Kimi, pass the
+provider's prices so cost is computed from the token counts and `--budget-usd`
+can stop the run: `--price-in 1.25 --price-out 10` (USD per 1M tokens, from the
+provider's price page). Token usage is saved in every transcript.
 
 ### Chat apps without an API key (manual mode)
 

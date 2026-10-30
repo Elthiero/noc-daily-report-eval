@@ -3,9 +3,12 @@
   python list_models.py openrouter          # text chat models on OpenRouter
   python list_models.py openrouter --free   # only the free ones (ids end in :free)
   python list_models.py adaption            # models your Adaption key can call
+  python list_models.py openai              # models your OpenAI key can call
+  python list_models.py anthropic           # models your Anthropic key can call
+  python list_models.py gemini              # models your Gemini key can call
 
 Keys are read from .env like run_eval.py. Copy an id exactly as printed
-(Adaption ids need the adaption: prefix in run_eval.py).
+(the list prints the prefix run_eval.py needs, e.g. openai:<id>).
 """
 import argparse
 import os
@@ -61,17 +64,45 @@ def adaption():
         print(f"  adaption:{mid}")
 
 
+def direct(provider):
+    key_env = {"openai": "OPENAI_API_KEY", "anthropic": "ANTHROPIC_API_KEY", "gemini": "GEMINI_API_KEY"}[provider]
+    key = os.environ.get(key_env)
+    if not key:
+        sys.exit(f"{key_env} is not set (put it in .env)")
+    if provider == "openai":
+        r = requests.get("https://api.openai.com/v1/models",
+                         headers={"Authorization": f"Bearer {key}"}, timeout=60)
+    elif provider == "anthropic":
+        r = requests.get("https://api.anthropic.com/v1/models?limit=100",
+                         headers={"x-api-key": key, "anthropic-version": "2023-06-01"}, timeout=60)
+    else:
+        r = requests.get("https://generativelanguage.googleapis.com/v1beta/openai/models",
+                         headers={"Authorization": f"Bearer {key}"}, timeout=60)
+    if r.status_code >= 400:
+        sys.exit(f"HTTP {r.status_code}: {r.text[:300]}")
+    ids = sorted(m.get("id", "") for m in r.json().get("data", []))
+    skip = ("embedding", "tts", "whisper", "dall-e", "image", "audio", "realtime", "moderation",
+            "transcribe", "search", "imagen", "veo", "aqa", "embed")
+    ids = [i.replace("models/", "") for i in ids if i and not any(w in i.lower() for w in skip)]
+    print(f"Use these as --models {provider}:<id>")
+    for i in ids:
+        print(f"  {provider}:{i}")
+    print("\nPrefer the newest general chat models. Check the provider's price page before a big run.")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("provider", choices=["openrouter", "adaption"])
+    ap.add_argument("provider", choices=["openrouter", "adaption", "openai", "anthropic", "gemini"])
     ap.add_argument("--free", action="store_true", help="OpenRouter: only free models")
     ap.add_argument("--min-context", type=int, default=16000)
     args = ap.parse_args()
     load_env(ROOT / ".env")
     if args.provider == "openrouter":
         openrouter(args.free, args.min_context)
-    else:
+    elif args.provider == "adaption":
         adaption()
+    else:
+        direct(args.provider)
 
 
 if __name__ == "__main__":

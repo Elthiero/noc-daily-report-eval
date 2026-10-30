@@ -68,6 +68,15 @@ REPAIR_MSG = {
 }
 
 
+def token_cost(usage, args):
+    """Cost from token counts when the provider does not report a price."""
+    if args.price_in is None or args.price_out is None or not usage:
+        return 0.0
+    tin = usage.get("prompt_tokens") or usage.get("input_tokens") or 0
+    tout = usage.get("completion_tokens") or usage.get("output_tokens") or 0
+    return (tin * args.price_in + tout * args.price_out) / 1e6
+
+
 def run_trial(client, model, spec, user_prompt, trial, args):
     """One trial. If the query cannot run (syntax or runtime error) or no query is
     found, the model sees ONLY that error message and may try again, up to
@@ -86,6 +95,8 @@ def run_trial(client, model, spec, user_prompt, trial, args):
             except Exception as e:  # noqa: BLE001
                 api_error = str(e)
                 break
+            if not resp.get("cost_usd") and provider_of(model) not in ("openrouter", "adaption"):
+                resp["cost_usd"] = token_cost(resp.get("usage") or {}, args)
         sql = prompt.extract_sql(resp.get("content", ""))
         grade = grader.grade(spec, sql)
         attempts.append({"attempt": attempt_no + 1, "response": resp, "extracted_sql": sql, "grade": grade})
@@ -222,7 +233,12 @@ def main():
     ap.add_argument("--repair-attempts", type=int, default=2,
                     help="times a model may fix a query that fails to run (it only sees the error message)")
     ap.add_argument("--budget-usd", type=float, default=None,
-                    help="stop starting new OpenRouter calls once this much has been spent in this run")
+                    help="stop starting new calls once this much has been spent in this run "
+                         "(OpenRouter reports its price; for other providers also give --price-in/--price-out)")
+    ap.add_argument("--price-in", type=float, default=None,
+                    help="USD per 1M input tokens, to compute cost for providers that do not report it")
+    ap.add_argument("--price-out", type=float, default=None,
+                    help="USD per 1M output tokens (include reasoning tokens), same purpose")
     ap.add_argument("--run-id", default=None)
     ap.add_argument("--resume", action="store_true", help="keep finished trials of --run-id, redo the rest")
     ap.add_argument("--estimate", action="store_true", help="print prompt size and call count, then exit")
@@ -247,6 +263,16 @@ def main():
         print(f"Wrote {len(prompts)} prompts to {out}/. Paste each one into a NEW chat, then save the full "
               "answer as manual_runs/<model-label>/<task_id>/trial_<n>.txt and run grade_manual.py.")
         return
+
+    priced = args.price_in is not None and args.price_out is not None
+    unpriced = [m for m in args.models if provider_of(m) in ("openai", "anthropic", "gemini", "deepseek", "kimi")]
+    if args.budget_usd is not None and unpriced and not priced:
+        sys.exit("--budget-usd cannot protect " + ", ".join(unpriced) + " because these providers do not "
+                 "report a price. Add --price-in and --price-out (USD per 1M tokens, from the provider's "
+                 "price page), or run them through OpenRouter instead.")
+    if unpriced and not priced and not args.estimate:
+        print("WARNING: no spending cap for " + ", ".join(unpriced) + ". Watch your provider's billing page, "
+              "or add --budget-usd with --price-in/--price-out.")
 
     missing = sorted({required_key(m) for m in args.models if required_key(m) and not os.environ.get(required_key(m))})
     if missing and not args.estimate:
@@ -288,8 +314,7 @@ def main():
     out_jsonl = open(run_dir / "results.jsonl", "a")
 
     def job(m, t, n):
-        if (args.budget_usd is not None and provider_of(m) == "openrouter"
-                and spent["usd"] >= args.budget_usd):
+        if args.budget_usd is not None and spent["usd"] >= args.budget_usd:
             print(f"  budget reached, skipping {m} {t['id']} trial {n}")
             return
         rec = run_trial(client, m, t, prompts[t["id"]], n, args)
