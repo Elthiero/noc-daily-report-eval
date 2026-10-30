@@ -177,11 +177,33 @@ Pinned versions: duckdb 2.0.0, requests 2.34.2, adaption 0.17.1, pytz 2026.6.
 
 ## Results
 
-[TO FILL AFTER RUNS: paste `results/<run_id>/summary.md`.]
+[FINAL RESULTS TO COME: multi-trial runs on frontier models, pasted from
+`results/<run_id>/summary.md`.]
 
 | Model (version, settings) | Trials per task | Pass rate | pass^k | Cost per full run |
 |---|---|---|---|---|
 | | | | | |
+
+### Development runs (1 trial per task, not the final evidence)
+
+These single-trial runs were used to check that the tasks are fair and hard
+enough. They are kept in `results/` for transparency.
+
+Easy tier (T01 to T04, T07), run `20261030_215918`: Qwen 3.5 397B, GLM-5.2
+and DeepSeek V4 Flash (all via Adaption) passed every task.
+
+Hard tier (T05, T06, T08, T09, T10), one trial each:
+
+| Model | Run | T05 | T06 | T08 | T09 | T10 | Passed |
+|---|---|---|---|---|---|---|---|
+| Claude Sonnet 5.5 (Anthropic API) | `20261031_001153` | pass | pass | pass | pass | fail (0.60) | 4/5 |
+| Qwen 3.5 397B (Adaption) | `20261030_232938` | pass | pass | fail (0.00) | pass | pass | 4/5 |
+| Nemotron 3 Ultra 550B (OpenRouter, free) | `20261030_234323` | fail (0.00) | pass | fail (0.00) | pass | fail (0.60) | 2/5 |
+| Laguna S 2.1 (OpenRouter, free) | `20261030_235419` | API error | fail (SQL error) | fail (SQL error) | pass | fail (0.83) | 1/4 |
+
+Numbers in brackets are partial credit (share of expected rows matched).
+GLM-5.2 and DeepSeek V4 Flash on the hard tier are pending: their first
+attempts hit server timeouts before streaming was added.
 
 ### Per-task failure analysis
 
@@ -196,8 +218,12 @@ Include at least one task where a model came close.]
 ## Cost and runtime
 
 - Grader validation: under a minute, free.
-- Each prompt is about 13,500 characters (roughly 3,400 input tokens).
-- Model runs: [fill in from summary.json].
+- Each prompt is about 13,500 characters: about 3,400 to 5,900 input tokens
+  depending on the model's tokenizer (Claude Sonnet 5.5 counted 5,867).
+- Claude Sonnet 5.5, hard tier, 1 trial: about 29,000 input and 18,000 output
+  tokens in total (token counts in each transcript).
+- Adaption runs cost about 0.01 credits per task.
+- Model runs for the final table: [fill in from summary.json].
 
 ## Provenance
 
@@ -221,6 +247,14 @@ monitoring, and recurring problems of missing, wrong and unsynchronized data).
 [YOUR REVIEW NOTE: describe how you reviewed each task, reference answer and
 rule, and what you changed.] The failure analysis was written by the author
 from the run transcripts.
+
+The validation process caught a mistake in an AI-drafted reference solution:
+the first draft of the T10 answer key used `GREATEST`/`LEAST` on a `LEFT JOIN`
+with no matching generator row, and because DuckDB's `GREATEST` ignores NULL it
+gave 0 battery minutes to sites without a generator. The independent Python
+implementation disagreed, the hand calculation (for example S001: mains failure
+at 11:05, outage at 15:40, 275 minutes) confirmed the Python answer, and the SQL
+was fixed before any model was run.
 
 ## Repository layout
 
