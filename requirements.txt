@@ -1,0 +1,4 @@
+duckdb==2.0.0
+requests==2.34.2
+adaption==0.17.1
+pytz==2026.6

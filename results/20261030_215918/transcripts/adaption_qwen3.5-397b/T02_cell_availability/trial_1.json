@@ -1,0 +1,101 @@
+{
+  "model": "adaption:qwen3.5-397b",
+  "task": "T02_cell_availability",
+  "trial": 1,
+  "passed": true,
+  "score": 1.0,
+  "attempts_used": 1,
+  "first_attempt_passed": true,
+  "grade": {
+    "passed": true,
+    "score": 1.0,
+    "matched": 498,
+    "expected_rows": 498,
+    "returned_rows": 498,
+    "problems": []
+  },
+  "extracted_sql": "WITH clock_config_valid AS (\n    -- Get the clock configuration valid at each row's collected_at_utc\n    SELECT \n        pm.cell_id,\n        pm.ne_period_start,\n        pm.collected_at_utc,\n        pm.unavailable_seconds,\n        c.site_id,\n        ncc.clock_mode\n    FROM pm_cell_15min pm\n    JOIN cells c ON pm.cell_id = c.cell_id\n    JOIN ne_clock_config ncc ON c.site_id = ncc.site_id\n        AND ncc.valid_from_utc <= pm.collected_at_utc\n        AND (ncc.valid_to_utc IS NULL OR ncc.valid_to_utc > pm.collected_at_utc)\n),\ntrue_periods AS (\n    -- Calculate true UTC period start based on clock mode\n    SELECT \n        cell_id,\n        unavailable_seconds,\n        collected_at_utc,\n        CASE \n            WHEN clock_mode = 'UTC' THEN ne_period_start\n            WHEN clock_mode = 'LOCAL' THEN ne_period_start - INTERVAL '2 hours'\n        END AS true_period_start_utc\n    FROM clock_config_valid\n),\nreport_day_periods AS (\n    -- Filter to report day: 2026-10-26 22:00:00 to 2026-10-27 22:00:00 UTC (exclusive end)\n    SELECT *\n    FROM true_periods\n    WHERE true_period_start_utc >= TIMESTAMP '2026-10-26 22:00:00'\n      AND true_period_start_utc < TIMESTAMP '2026-10-27 22:00:00'\n),\ndeduplicated AS (\n    -- Keep only the latest collected_at_utc for each cell and true period start (P4)\n    SELECT \n        cell_id,\n        true_period_start_utc,\n        unavailable_seconds,\n        ROW_NUMBER() OVER (\n            PARTITION BY cell_id, true_period_start_utc \n            ORDER BY collected_at_utc DESC\n        ) AS rn\n    FROM report_day_periods\n)\nSELECT \n    cell_id,\n    COUNT(*) AS collected_rops,\n    ROUND(\n        100.0 * SUM(900 - unavailable_seconds) / (900 * COUNT(*)),\n        2\n    ) AS availability_pct\nFROM deduplicated\nWHERE rn = 1\nGROUP BY cell_id;",
+  "response": {
+    "content": "\n\nLooking at this requirement, I need to:\n\n1. **Apply clock configuration (P1-P2)**: Join `pm_cell_15min` with `ne_clock_config` using the site's clock config that was valid at each row's `collected_at_utc`. Convert `ne_period_start` to true UTC based on `clock_mode` (LOCAL = subtract 2 hours, UTC = keep as-is).\n\n2. **Filter to report day (P3)**: Keep only rows where true UTC period start falls in `[2026-10-26 22:00:00, 2026-10-27 22:00:00)`.\n\n3. **Deduplicate re-collected files (P4)**: For each cell + true period start, keep only the row with the latest `collected_at_utc`.\n\n4. **Calculate K3**: Counter availability = 100 \u00d7 \u03a3(900 \u2212 unavailable_seconds) \u00f7 (900 \u00d7 number of collected periods), grouped by cell.\n\n```sql\nWITH clock_config_valid AS (\n    -- Get the clock configuration valid at each row's collected_at_utc\n    SELECT \n        pm.cell_id,\n        pm.ne_period_start,\n        pm.collected_at_utc,\n        pm.unavailable_seconds,\n        c.site_id,\n        ncc.clock_mode\n    FROM pm_cell_15min pm\n    JOIN cells c ON pm.cell_id = c.cell_id\n    JOIN ne_clock_config ncc ON c.site_id = ncc.site_id\n        AND ncc.valid_from_utc <= pm.collected_at_utc\n        AND (ncc.valid_to_utc IS NULL OR ncc.valid_to_utc > pm.collected_at_utc)\n),\ntrue_periods AS (\n    -- Calculate true UTC period start based on clock mode\n    SELECT \n        cell_id,\n        unavailable_seconds,\n        collected_at_utc,\n        CASE \n            WHEN clock_mode = 'UTC' THEN ne_period_start\n            WHEN clock_mode = 'LOCAL' THEN ne_period_start - INTERVAL '2 hours'\n        END AS true_period_start_utc\n    FROM clock_config_valid\n),\nreport_day_periods AS (\n    -- Filter to report day: 2026-10-26 22:00:00 to 2026-10-27 22:00:00 UTC (exclusive end)\n    SELECT *\n    FROM true_periods\n    WHERE true_period_start_utc >= TIMESTAMP '2026-10-26 22:00:00'\n      AND true_period_start_utc < TIMESTAMP '2026-10-27 22:00:00'\n),\ndeduplicated AS (\n    -- Keep only the latest collected_at_utc for each cell and true period start (P4)\n    SELECT \n        cell_id,\n        true_period_start_utc,\n        unavailable_seconds,\n        ROW_NUMBER() OVER (\n            PARTITION BY cell_id, true_period_start_utc \n            ORDER BY collected_at_utc DESC\n        ) AS rn\n    FROM report_day_periods\n)\nSELECT \n    cell_id,\n    COUNT(*) AS collected_rops,\n    ROUND(\n        100.0 * SUM(900 - unavailable_seconds) / (900 * COUNT(*)),\n        2\n    ) AS availability_pct\nFROM deduplicated\nWHERE rn = 1\nGROUP BY cell_id;\n```",
+    "reasoning": null,
+    "finish_reason": "completed",
+    "model_reported": "qwen3.5-397b",
+    "usage": {
+      "input_tokens": 4340,
+      "output_tokens": 2012,
+      "total_tokens": 6352,
+      "input_tokens_details": {
+        "audio_tokens": null,
+        "cached_tokens": 0,
+        "cached_tokens_details": null,
+        "image_tokens": null,
+        "text_tokens": null,
+        "video_tokens": null,
+        "cache_write_tokens": 4176,
+        "input_tokens_per_turn": [],
+        "cached_tokens_per_turn": []
+      },
+      "output_tokens_details": {
+        "audio_tokens": null,
+        "reasoning_tokens": 1252,
+        "text_tokens": null,
+        "tool_output_tokens": 0,
+        "output_tokens_per_turn": [],
+        "tool_output_tokens_per_turn": []
+      },
+      "cost": 0.009429
+    },
+    "cost_usd": 0.0,
+    "latency_s": 30.36
+  },
+  "attempts": [
+    {
+      "attempt": 1,
+      "response": {
+        "content": "\n\nLooking at this requirement, I need to:\n\n1. **Apply clock configuration (P1-P2)**: Join `pm_cell_15min` with `ne_clock_config` using the site's clock config that was valid at each row's `collected_at_utc`. Convert `ne_period_start` to true UTC based on `clock_mode` (LOCAL = subtract 2 hours, UTC = keep as-is).\n\n2. **Filter to report day (P3)**: Keep only rows where true UTC period start falls in `[2026-10-26 22:00:00, 2026-10-27 22:00:00)`.\n\n3. **Deduplicate re-collected files (P4)**: For each cell + true period start, keep only the row with the latest `collected_at_utc`.\n\n4. **Calculate K3**: Counter availability = 100 \u00d7 \u03a3(900 \u2212 unavailable_seconds) \u00f7 (900 \u00d7 number of collected periods), grouped by cell.\n\n```sql\nWITH clock_config_valid AS (\n    -- Get the clock configuration valid at each row's collected_at_utc\n    SELECT \n        pm.cell_id,\n        pm.ne_period_start,\n        pm.collected_at_utc,\n        pm.unavailable_seconds,\n        c.site_id,\n        ncc.clock_mode\n    FROM pm_cell_15min pm\n    JOIN cells c ON pm.cell_id = c.cell_id\n    JOIN ne_clock_config ncc ON c.site_id = ncc.site_id\n        AND ncc.valid_from_utc <= pm.collected_at_utc\n        AND (ncc.valid_to_utc IS NULL OR ncc.valid_to_utc > pm.collected_at_utc)\n),\ntrue_periods AS (\n    -- Calculate true UTC period start based on clock mode\n    SELECT \n        cell_id,\n        unavailable_seconds,\n        collected_at_utc,\n        CASE \n            WHEN clock_mode = 'UTC' THEN ne_period_start\n            WHEN clock_mode = 'LOCAL' THEN ne_period_start - INTERVAL '2 hours'\n        END AS true_period_start_utc\n    FROM clock_config_valid\n),\nreport_day_periods AS (\n    -- Filter to report day: 2026-10-26 22:00:00 to 2026-10-27 22:00:00 UTC (exclusive end)\n    SELECT *\n    FROM true_periods\n    WHERE true_period_start_utc >= TIMESTAMP '2026-10-26 22:00:00'\n      AND true_period_start_utc < TIMESTAMP '2026-10-27 22:00:00'\n),\ndeduplicated AS (\n    -- Keep only the latest collected_at_utc for each cell and true period start (P4)\n    SELECT \n        cell_id,\n        true_period_start_utc,\n        unavailable_seconds,\n        ROW_NUMBER() OVER (\n            PARTITION BY cell_id, true_period_start_utc \n            ORDER BY collected_at_utc DESC\n        ) AS rn\n    FROM report_day_periods\n)\nSELECT \n    cell_id,\n    COUNT(*) AS collected_rops,\n    ROUND(\n        100.0 * SUM(900 - unavailable_seconds) / (900 * COUNT(*)),\n        2\n    ) AS availability_pct\nFROM deduplicated\nWHERE rn = 1\nGROUP BY cell_id;\n```",
+        "reasoning": null,
+        "finish_reason": "completed",
+        "model_reported": "qwen3.5-397b",
+        "usage": {
+          "input_tokens": 4340,
+          "output_tokens": 2012,
+          "total_tokens": 6352,
+          "input_tokens_details": {
+            "audio_tokens": null,
+            "cached_tokens": 0,
+            "cached_tokens_details": null,
+            "image_tokens": null,
+            "text_tokens": null,
+            "video_tokens": null,
+            "cache_write_tokens": 4176,
+            "input_tokens_per_turn": [],
+            "cached_tokens_per_turn": []
+          },
+          "output_tokens_details": {
+            "audio_tokens": null,
+            "reasoning_tokens": 1252,
+            "text_tokens": null,
+            "tool_output_tokens": 0,
+            "output_tokens_per_turn": [],
+            "tool_output_tokens_per_turn": []
+          },
+          "cost": 0.009429
+        },
+        "cost_usd": 0.0,
+        "latency_s": 30.36
+      },
+      "extracted_sql": "WITH clock_config_valid AS (\n    -- Get the clock configuration valid at each row's collected_at_utc\n    SELECT \n        pm.cell_id,\n        pm.ne_period_start,\n        pm.collected_at_utc,\n        pm.unavailable_seconds,\n        c.site_id,\n        ncc.clock_mode\n    FROM pm_cell_15min pm\n    JOIN cells c ON pm.cell_id = c.cell_id\n    JOIN ne_clock_config ncc ON c.site_id = ncc.site_id\n        AND ncc.valid_from_utc <= pm.collected_at_utc\n        AND (ncc.valid_to_utc IS NULL OR ncc.valid_to_utc > pm.collected_at_utc)\n),\ntrue_periods AS (\n    -- Calculate true UTC period start based on clock mode\n    SELECT \n        cell_id,\n        unavailable_seconds,\n        collected_at_utc,\n        CASE \n            WHEN clock_mode = 'UTC' THEN ne_period_start\n            WHEN clock_mode = 'LOCAL' THEN ne_period_start - INTERVAL '2 hours'\n        END AS true_period_start_utc\n    FROM clock_config_valid\n),\nreport_day_periods AS (\n    -- Filter to report day: 2026-10-26 22:00:00 to 2026-10-27 22:00:00 UTC (exclusive end)\n    SELECT *\n    FROM true_periods\n    WHERE true_period_start_utc >= TIMESTAMP '2026-10-26 22:00:00'\n      AND true_period_start_utc < TIMESTAMP '2026-10-27 22:00:00'\n),\ndeduplicated AS (\n    -- Keep only the latest collected_at_utc for each cell and true period start (P4)\n    SELECT \n        cell_id,\n        true_period_start_utc,\n        unavailable_seconds,\n        ROW_NUMBER() OVER (\n            PARTITION BY cell_id, true_period_start_utc \n            ORDER BY collected_at_utc DESC\n        ) AS rn\n    FROM report_day_periods\n)\nSELECT \n    cell_id,\n    COUNT(*) AS collected_rops,\n    ROUND(\n        100.0 * SUM(900 - unavailable_seconds) / (900 * COUNT(*)),\n        2\n    ) AS availability_pct\nFROM deduplicated\nWHERE rn = 1\nGROUP BY cell_id;",
+      "grade": {
+        "passed": true,
+        "score": 1.0,
+        "matched": 498,
+        "expected_rows": 498,
+        "returned_rows": 498,
+        "problems": []
+      }
+    }
+  ],
+  "api_error": null,
+  "timestamp_utc": "2026-10-30T20:00:50+00:00",
+  "prompt_file": "prompts/T02_cell_availability.txt"
+}

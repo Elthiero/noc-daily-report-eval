@@ -1,0 +1,101 @@
+{
+  "model": "adaption:glm-5.2",
+  "task": "T04_worst_cells",
+  "trial": 1,
+  "passed": true,
+  "score": 1.0,
+  "attempts_used": 1,
+  "first_attempt_passed": true,
+  "grade": {
+    "passed": true,
+    "score": 1.0,
+    "matched": 10,
+    "expected_rows": 10,
+    "returned_rows": 10,
+    "problems": []
+  },
+  "extracted_sql": "WITH cell_tech AS (\n    SELECT cell_id, site_id, technology\n    FROM cells\n    WHERE technology IN ('2G', '3G')\n),\nclock_resolved AS (\n    SELECT\n        p.cell_id,\n        p.collected_at_utc,\n        p.call_setup_success,\n        p.call_drops,\n        CASE\n            WHEN nc.clock_mode = 'LOCAL' THEN p.ne_period_start - INTERVAL 2 HOUR\n            ELSE p.ne_period_start\n        END AS true_period_start_utc\n    FROM pm_cell_15min p\n    JOIN cell_tech c           ON p.cell_id = c.cell_id\n    JOIN ne_clock_config nc    ON c.site_id = nc.site_id\n                               AND p.collected_at_utc >= nc.valid_from_utc\n                               AND (nc.valid_to_utc IS NULL OR p.collected_at_utc < nc.valid_to_utc)\n),\nreport_day AS (\n    SELECT *\n    FROM clock_resolved\n    WHERE true_period_start_utc >= TIMESTAMP '2026-10-26 22:00:00'\n      AND true_period_start_utc <  TIMESTAMP '2026-10-27 22:00:00'\n),\ndeduped AS (\n    SELECT cell_id, call_setup_success, call_drops, true_period_start_utc\n    FROM report_day\n    QUALIFY ROW_NUMBER() OVER (\n        PARTITION BY cell_id, true_period_start_utc\n        ORDER BY collected_at_utc DESC\n    ) = 1\n),\ncell_agg AS (\n    SELECT\n        cell_id,\n        SUM(call_setup_success) AS call_setup_success,\n        SUM(call_drops)         AS call_drops\n    FROM deduped\n    GROUP BY cell_id\n    HAVING SUM(call_setup_success) >= 500\n)\nSELECT\n    ROW_NUMBER() OVER (\n        ORDER BY 100.0 * call_drops / call_setup_success DESC, cell_id ASC\n    ) AS report_rank,\n    cell_id,\n    CAST(call_setup_success AS INTEGER) AS call_setup_success,\n    ROUND(100.0 * call_drops / call_setup_success, 2) AS drop_rate_pct\nFROM cell_agg\nORDER BY 100.0 * call_drops / call_setup_success DESC, cell_id ASC\nLIMIT 10;",
+  "response": {
+    "content": "Looking at this request, I need to:\n\n1. **Resolve clock configuration (P1, P2)**: Join `pm_cell_15min` with `cells` (to get `site_id` and filter to 2G/3G) and `ne_clock_config` (valid at `collected_at_utc`). Compute the true UTC period start: subtract 2 hours if `clock_mode = 'LOCAL'`, else use `ne_period_start` directly.\n\n2. **Filter to report day (P3)**: True UTC period start \u2208 `[2026-10-26 22:00:00, 2026-10-27 22:00:00)`.\n\n3. **Deduplicate re-collected files (P4)**: Keep only the latest `collected_at_utc` per `(cell_id, true_period_start_utc)`.\n\n4. **Aggregate per cell (K4)**: Sum `call_setup_success` and `call_drops` over all periods, then compute K2 = 100 \u00d7 drops / successes once.\n\n5. **Filter & rank**: Keep cells with \u2265500 successful setups, rank by unrounded drop rate descending, break ties by `cell_id` ascending, take top 10. Round only for display.\n\n```sql\nWITH cell_tech AS (\n    SELECT cell_id, site_id, technology\n    FROM cells\n    WHERE technology IN ('2G', '3G')\n),\nclock_resolved AS (\n    SELECT\n        p.cell_id,\n        p.collected_at_utc,\n        p.call_setup_success,\n        p.call_drops,\n        CASE\n            WHEN nc.clock_mode = 'LOCAL' THEN p.ne_period_start - INTERVAL 2 HOUR\n            ELSE p.ne_period_start\n        END AS true_period_start_utc\n    FROM pm_cell_15min p\n    JOIN cell_tech c           ON p.cell_id = c.cell_id\n    JOIN ne_clock_config nc    ON c.site_id = nc.site_id\n                               AND p.collected_at_utc >= nc.valid_from_utc\n                               AND (nc.valid_to_utc IS NULL OR p.collected_at_utc < nc.valid_to_utc)\n),\nreport_day AS (\n    SELECT *\n    FROM clock_resolved\n    WHERE true_period_start_utc >= TIMESTAMP '2026-10-26 22:00:00'\n      AND true_period_start_utc <  TIMESTAMP '2026-10-27 22:00:00'\n),\ndeduped AS (\n    SELECT cell_id, call_setup_success, call_drops, true_period_start_utc\n    FROM report_day\n    QUALIFY ROW_NUMBER() OVER (\n        PARTITION BY cell_id, true_period_start_utc\n        ORDER BY collected_at_utc DESC\n    ) = 1\n),\ncell_agg AS (\n    SELECT\n        cell_id,\n        SUM(call_setup_success) AS call_setup_success,\n        SUM(call_drops)         AS call_drops\n    FROM deduped\n    GROUP BY cell_id\n    HAVING SUM(call_setup_success) >= 500\n)\nSELECT\n    ROW_NUMBER() OVER (\n        ORDER BY 100.0 * call_drops / call_setup_success DESC, cell_id ASC\n    ) AS report_rank,\n    cell_id,\n    CAST(call_setup_success AS INTEGER) AS call_setup_success,\n    ROUND(100.0 * call_drops / call_setup_success, 2) AS drop_rate_pct\nFROM cell_agg\nORDER BY 100.0 * call_drops / call_setup_success DESC, cell_id ASC\nLIMIT 10;\n```",
+    "reasoning": null,
+    "finish_reason": "completed",
+    "model_reported": "glm-5.2",
+    "usage": {
+      "input_tokens": 3232,
+      "output_tokens": 3461,
+      "total_tokens": 6693,
+      "input_tokens_details": {
+        "audio_tokens": null,
+        "cached_tokens": 2944,
+        "cached_tokens_details": null,
+        "image_tokens": null,
+        "text_tokens": null,
+        "video_tokens": null,
+        "cache_write_tokens": 256,
+        "input_tokens_per_turn": [],
+        "cached_tokens_per_turn": []
+      },
+      "output_tokens_details": {
+        "audio_tokens": null,
+        "reasoning_tokens": 2732,
+        "text_tokens": null,
+        "tool_output_tokens": 0,
+        "output_tokens_per_turn": [],
+        "tool_output_tokens_per_turn": []
+      },
+      "cost": 0.015552752
+    },
+    "cost_usd": 0.0,
+    "latency_s": 39.87
+  },
+  "attempts": [
+    {
+      "attempt": 1,
+      "response": {
+        "content": "Looking at this request, I need to:\n\n1. **Resolve clock configuration (P1, P2)**: Join `pm_cell_15min` with `cells` (to get `site_id` and filter to 2G/3G) and `ne_clock_config` (valid at `collected_at_utc`). Compute the true UTC period start: subtract 2 hours if `clock_mode = 'LOCAL'`, else use `ne_period_start` directly.\n\n2. **Filter to report day (P3)**: True UTC period start \u2208 `[2026-10-26 22:00:00, 2026-10-27 22:00:00)`.\n\n3. **Deduplicate re-collected files (P4)**: Keep only the latest `collected_at_utc` per `(cell_id, true_period_start_utc)`.\n\n4. **Aggregate per cell (K4)**: Sum `call_setup_success` and `call_drops` over all periods, then compute K2 = 100 \u00d7 drops / successes once.\n\n5. **Filter & rank**: Keep cells with \u2265500 successful setups, rank by unrounded drop rate descending, break ties by `cell_id` ascending, take top 10. Round only for display.\n\n```sql\nWITH cell_tech AS (\n    SELECT cell_id, site_id, technology\n    FROM cells\n    WHERE technology IN ('2G', '3G')\n),\nclock_resolved AS (\n    SELECT\n        p.cell_id,\n        p.collected_at_utc,\n        p.call_setup_success,\n        p.call_drops,\n        CASE\n            WHEN nc.clock_mode = 'LOCAL' THEN p.ne_period_start - INTERVAL 2 HOUR\n            ELSE p.ne_period_start\n        END AS true_period_start_utc\n    FROM pm_cell_15min p\n    JOIN cell_tech c           ON p.cell_id = c.cell_id\n    JOIN ne_clock_config nc    ON c.site_id = nc.site_id\n                               AND p.collected_at_utc >= nc.valid_from_utc\n                               AND (nc.valid_to_utc IS NULL OR p.collected_at_utc < nc.valid_to_utc)\n),\nreport_day AS (\n    SELECT *\n    FROM clock_resolved\n    WHERE true_period_start_utc >= TIMESTAMP '2026-10-26 22:00:00'\n      AND true_period_start_utc <  TIMESTAMP '2026-10-27 22:00:00'\n),\ndeduped AS (\n    SELECT cell_id, call_setup_success, call_drops, true_period_start_utc\n    FROM report_day\n    QUALIFY ROW_NUMBER() OVER (\n        PARTITION BY cell_id, true_period_start_utc\n        ORDER BY collected_at_utc DESC\n    ) = 1\n),\ncell_agg AS (\n    SELECT\n        cell_id,\n        SUM(call_setup_success) AS call_setup_success,\n        SUM(call_drops)         AS call_drops\n    FROM deduped\n    GROUP BY cell_id\n    HAVING SUM(call_setup_success) >= 500\n)\nSELECT\n    ROW_NUMBER() OVER (\n        ORDER BY 100.0 * call_drops / call_setup_success DESC, cell_id ASC\n    ) AS report_rank,\n    cell_id,\n    CAST(call_setup_success AS INTEGER) AS call_setup_success,\n    ROUND(100.0 * call_drops / call_setup_success, 2) AS drop_rate_pct\nFROM cell_agg\nORDER BY 100.0 * call_drops / call_setup_success DESC, cell_id ASC\nLIMIT 10;\n```",
+        "reasoning": null,
+        "finish_reason": "completed",
+        "model_reported": "glm-5.2",
+        "usage": {
+          "input_tokens": 3232,
+          "output_tokens": 3461,
+          "total_tokens": 6693,
+          "input_tokens_details": {
+            "audio_tokens": null,
+            "cached_tokens": 2944,
+            "cached_tokens_details": null,
+            "image_tokens": null,
+            "text_tokens": null,
+            "video_tokens": null,
+            "cache_write_tokens": 256,
+            "input_tokens_per_turn": [],
+            "cached_tokens_per_turn": []
+          },
+          "output_tokens_details": {
+            "audio_tokens": null,
+            "reasoning_tokens": 2732,
+            "text_tokens": null,
+            "tool_output_tokens": 0,
+            "output_tokens_per_turn": [],
+            "tool_output_tokens_per_turn": []
+          },
+          "cost": 0.015552752
+        },
+        "cost_usd": 0.0,
+        "latency_s": 39.87
+      },
+      "extracted_sql": "WITH cell_tech AS (\n    SELECT cell_id, site_id, technology\n    FROM cells\n    WHERE technology IN ('2G', '3G')\n),\nclock_resolved AS (\n    SELECT\n        p.cell_id,\n        p.collected_at_utc,\n        p.call_setup_success,\n        p.call_drops,\n        CASE\n            WHEN nc.clock_mode = 'LOCAL' THEN p.ne_period_start - INTERVAL 2 HOUR\n            ELSE p.ne_period_start\n        END AS true_period_start_utc\n    FROM pm_cell_15min p\n    JOIN cell_tech c           ON p.cell_id = c.cell_id\n    JOIN ne_clock_config nc    ON c.site_id = nc.site_id\n                               AND p.collected_at_utc >= nc.valid_from_utc\n                               AND (nc.valid_to_utc IS NULL OR p.collected_at_utc < nc.valid_to_utc)\n),\nreport_day AS (\n    SELECT *\n    FROM clock_resolved\n    WHERE true_period_start_utc >= TIMESTAMP '2026-10-26 22:00:00'\n      AND true_period_start_utc <  TIMESTAMP '2026-10-27 22:00:00'\n),\ndeduped AS (\n    SELECT cell_id, call_setup_success, call_drops, true_period_start_utc\n    FROM report_day\n    QUALIFY ROW_NUMBER() OVER (\n        PARTITION BY cell_id, true_period_start_utc\n        ORDER BY collected_at_utc DESC\n    ) = 1\n),\ncell_agg AS (\n    SELECT\n        cell_id,\n        SUM(call_setup_success) AS call_setup_success,\n        SUM(call_drops)         AS call_drops\n    FROM deduped\n    GROUP BY cell_id\n    HAVING SUM(call_setup_success) >= 500\n)\nSELECT\n    ROW_NUMBER() OVER (\n        ORDER BY 100.0 * call_drops / call_setup_success DESC, cell_id ASC\n    ) AS report_rank,\n    cell_id,\n    CAST(call_setup_success AS INTEGER) AS call_setup_success,\n    ROUND(100.0 * call_drops / call_setup_success, 2) AS drop_rate_pct\nFROM cell_agg\nORDER BY 100.0 * call_drops / call_setup_success DESC, cell_id ASC\nLIMIT 10;",
+      "grade": {
+        "passed": true,
+        "score": 1.0,
+        "matched": 10,
+        "expected_rows": 10,
+        "returned_rows": 10,
+        "problems": []
+      }
+    }
+  ],
+  "api_error": null,
+  "timestamp_utc": "2026-10-30T19:26:34+00:00",
+  "prompt_file": "prompts/T04_worst_cells.txt"
+}

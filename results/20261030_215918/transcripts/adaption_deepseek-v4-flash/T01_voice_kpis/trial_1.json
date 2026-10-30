@@ -1,0 +1,101 @@
+{
+  "model": "adaption:deepseek-v4-flash",
+  "task": "T01_voice_kpis",
+  "trial": 1,
+  "passed": true,
+  "score": 1.0,
+  "attempts_used": 1,
+  "first_attempt_passed": true,
+  "grade": {
+    "passed": true,
+    "score": 1.0,
+    "matched": 16,
+    "expected_rows": 16,
+    "returned_rows": 16,
+    "problems": []
+  },
+  "extracted_sql": "WITH counter_with_clock AS (\n  SELECT\n    s.district,\n    c.technology,\n    p.cell_id,\n    p.collected_at_utc,\n    p.call_attempts,\n    p.call_setup_success,\n    p.call_drops,\n    CASE\n      WHEN cfg.clock_mode = 'LOCAL' THEN p.ne_period_start - INTERVAL '2 hours'\n      ELSE p.ne_period_start\n    END AS true_period_start\n  FROM pm_cell_15min p\n  JOIN cells c ON p.cell_id = c.cell_id\n  JOIN sites s ON c.site_id = s.site_id\n  LEFT JOIN ne_clock_config cfg\n    ON s.site_id = cfg.site_id\n   AND cfg.valid_from_utc <= p.collected_at_utc\n   AND (cfg.valid_to_utc IS NULL OR cfg.valid_to_utc > p.collected_at_utc)\n  WHERE c.technology IN ('2G', '3G')\n),\n\nreport_day_counters AS (\n  SELECT\n    district,\n    technology,\n    cell_id,\n    true_period_start,\n    call_attempts,\n    call_setup_success,\n    call_drops,\n    ROW_NUMBER() OVER (\n      PARTITION BY cell_id, true_period_start\n      ORDER BY collected_at_utc DESC\n    ) AS rn\n  FROM counter_with_clock\n  WHERE true_period_start >= TIMESTAMP '2026-10-26 22:00:00'\n    AND true_period_start < TIMESTAMP '2026-10-27 22:00:00'\n),\n\ndeduped AS (\n  SELECT\n    district,\n    technology,\n    call_attempts,\n    call_setup_success,\n    call_drops\n  FROM report_day_counters\n  WHERE rn = 1\n)\n\nSELECT\n  district,\n  technology,\n  ROUND(100.0 * SUM(call_setup_success) / NULLIF(SUM(call_attempts), 0), 2) AS cssr_pct,\n  ROUND(100.0 * SUM(call_drops) / NULLIF(SUM(call_setup_success), 0), 2) AS cdr_pct\nFROM deduped\nGROUP BY district, technology\nORDER BY district, technology;",
+  "response": {
+    "content": "```sql\nWITH counter_with_clock AS (\n  SELECT\n    s.district,\n    c.technology,\n    p.cell_id,\n    p.collected_at_utc,\n    p.call_attempts,\n    p.call_setup_success,\n    p.call_drops,\n    CASE\n      WHEN cfg.clock_mode = 'LOCAL' THEN p.ne_period_start - INTERVAL '2 hours'\n      ELSE p.ne_period_start\n    END AS true_period_start\n  FROM pm_cell_15min p\n  JOIN cells c ON p.cell_id = c.cell_id\n  JOIN sites s ON c.site_id = s.site_id\n  LEFT JOIN ne_clock_config cfg\n    ON s.site_id = cfg.site_id\n   AND cfg.valid_from_utc <= p.collected_at_utc\n   AND (cfg.valid_to_utc IS NULL OR cfg.valid_to_utc > p.collected_at_utc)\n  WHERE c.technology IN ('2G', '3G')\n),\n\nreport_day_counters AS (\n  SELECT\n    district,\n    technology,\n    cell_id,\n    true_period_start,\n    call_attempts,\n    call_setup_success,\n    call_drops,\n    ROW_NUMBER() OVER (\n      PARTITION BY cell_id, true_period_start\n      ORDER BY collected_at_utc DESC\n    ) AS rn\n  FROM counter_with_clock\n  WHERE true_period_start >= TIMESTAMP '2026-10-26 22:00:00'\n    AND true_period_start < TIMESTAMP '2026-10-27 22:00:00'\n),\n\ndeduped AS (\n  SELECT\n    district,\n    technology,\n    call_attempts,\n    call_setup_success,\n    call_drops\n  FROM report_day_counters\n  WHERE rn = 1\n)\n\nSELECT\n  district,\n  technology,\n  ROUND(100.0 * SUM(call_setup_success) / NULLIF(SUM(call_attempts), 0), 2) AS cssr_pct,\n  ROUND(100.0 * SUM(call_drops) / NULLIF(SUM(call_setup_success), 0), 2) AS cdr_pct\nFROM deduped\nGROUP BY district, technology\nORDER BY district, technology;\n```",
+    "reasoning": null,
+    "finish_reason": "completed",
+    "model_reported": "deepseek-v4-flash",
+    "usage": {
+      "input_tokens": 4123,
+      "output_tokens": 3782,
+      "total_tokens": 7905,
+      "input_tokens_details": {
+        "audio_tokens": null,
+        "cached_tokens": 4096,
+        "cached_tokens_details": null,
+        "image_tokens": null,
+        "text_tokens": null,
+        "video_tokens": null,
+        "cache_write_tokens": 0,
+        "input_tokens_per_turn": [],
+        "cached_tokens_per_turn": []
+      },
+      "output_tokens_details": {
+        "audio_tokens": null,
+        "reasoning_tokens": 3274,
+        "text_tokens": null,
+        "tool_output_tokens": 0,
+        "output_tokens_per_turn": [],
+        "tool_output_tokens_per_turn": []
+      },
+      "cost": 0.0005112078640000001
+    },
+    "cost_usd": 0.0,
+    "latency_s": 147.24
+  },
+  "attempts": [
+    {
+      "attempt": 1,
+      "response": {
+        "content": "```sql\nWITH counter_with_clock AS (\n  SELECT\n    s.district,\n    c.technology,\n    p.cell_id,\n    p.collected_at_utc,\n    p.call_attempts,\n    p.call_setup_success,\n    p.call_drops,\n    CASE\n      WHEN cfg.clock_mode = 'LOCAL' THEN p.ne_period_start - INTERVAL '2 hours'\n      ELSE p.ne_period_start\n    END AS true_period_start\n  FROM pm_cell_15min p\n  JOIN cells c ON p.cell_id = c.cell_id\n  JOIN sites s ON c.site_id = s.site_id\n  LEFT JOIN ne_clock_config cfg\n    ON s.site_id = cfg.site_id\n   AND cfg.valid_from_utc <= p.collected_at_utc\n   AND (cfg.valid_to_utc IS NULL OR cfg.valid_to_utc > p.collected_at_utc)\n  WHERE c.technology IN ('2G', '3G')\n),\n\nreport_day_counters AS (\n  SELECT\n    district,\n    technology,\n    cell_id,\n    true_period_start,\n    call_attempts,\n    call_setup_success,\n    call_drops,\n    ROW_NUMBER() OVER (\n      PARTITION BY cell_id, true_period_start\n      ORDER BY collected_at_utc DESC\n    ) AS rn\n  FROM counter_with_clock\n  WHERE true_period_start >= TIMESTAMP '2026-10-26 22:00:00'\n    AND true_period_start < TIMESTAMP '2026-10-27 22:00:00'\n),\n\ndeduped AS (\n  SELECT\n    district,\n    technology,\n    call_attempts,\n    call_setup_success,\n    call_drops\n  FROM report_day_counters\n  WHERE rn = 1\n)\n\nSELECT\n  district,\n  technology,\n  ROUND(100.0 * SUM(call_setup_success) / NULLIF(SUM(call_attempts), 0), 2) AS cssr_pct,\n  ROUND(100.0 * SUM(call_drops) / NULLIF(SUM(call_setup_success), 0), 2) AS cdr_pct\nFROM deduped\nGROUP BY district, technology\nORDER BY district, technology;\n```",
+        "reasoning": null,
+        "finish_reason": "completed",
+        "model_reported": "deepseek-v4-flash",
+        "usage": {
+          "input_tokens": 4123,
+          "output_tokens": 3782,
+          "total_tokens": 7905,
+          "input_tokens_details": {
+            "audio_tokens": null,
+            "cached_tokens": 4096,
+            "cached_tokens_details": null,
+            "image_tokens": null,
+            "text_tokens": null,
+            "video_tokens": null,
+            "cache_write_tokens": 0,
+            "input_tokens_per_turn": [],
+            "cached_tokens_per_turn": []
+          },
+          "output_tokens_details": {
+            "audio_tokens": null,
+            "reasoning_tokens": 3274,
+            "text_tokens": null,
+            "tool_output_tokens": 0,
+            "output_tokens_per_turn": [],
+            "tool_output_tokens_per_turn": []
+          },
+          "cost": 0.0005112078640000001
+        },
+        "cost_usd": 0.0,
+        "latency_s": 147.24
+      },
+      "extracted_sql": "WITH counter_with_clock AS (\n  SELECT\n    s.district,\n    c.technology,\n    p.cell_id,\n    p.collected_at_utc,\n    p.call_attempts,\n    p.call_setup_success,\n    p.call_drops,\n    CASE\n      WHEN cfg.clock_mode = 'LOCAL' THEN p.ne_period_start - INTERVAL '2 hours'\n      ELSE p.ne_period_start\n    END AS true_period_start\n  FROM pm_cell_15min p\n  JOIN cells c ON p.cell_id = c.cell_id\n  JOIN sites s ON c.site_id = s.site_id\n  LEFT JOIN ne_clock_config cfg\n    ON s.site_id = cfg.site_id\n   AND cfg.valid_from_utc <= p.collected_at_utc\n   AND (cfg.valid_to_utc IS NULL OR cfg.valid_to_utc > p.collected_at_utc)\n  WHERE c.technology IN ('2G', '3G')\n),\n\nreport_day_counters AS (\n  SELECT\n    district,\n    technology,\n    cell_id,\n    true_period_start,\n    call_attempts,\n    call_setup_success,\n    call_drops,\n    ROW_NUMBER() OVER (\n      PARTITION BY cell_id, true_period_start\n      ORDER BY collected_at_utc DESC\n    ) AS rn\n  FROM counter_with_clock\n  WHERE true_period_start >= TIMESTAMP '2026-10-26 22:00:00'\n    AND true_period_start < TIMESTAMP '2026-10-27 22:00:00'\n),\n\ndeduped AS (\n  SELECT\n    district,\n    technology,\n    call_attempts,\n    call_setup_success,\n    call_drops\n  FROM report_day_counters\n  WHERE rn = 1\n)\n\nSELECT\n  district,\n  technology,\n  ROUND(100.0 * SUM(call_setup_success) / NULLIF(SUM(call_attempts), 0), 2) AS cssr_pct,\n  ROUND(100.0 * SUM(call_drops) / NULLIF(SUM(call_setup_success), 0), 2) AS cdr_pct\nFROM deduped\nGROUP BY district, technology\nORDER BY district, technology;",
+      "grade": {
+        "passed": true,
+        "score": 1.0,
+        "matched": 16,
+        "expected_rows": 16,
+        "returned_rows": 16,
+        "problems": []
+      }
+    }
+  ],
+  "api_error": null,
+  "timestamp_utc": "2026-10-30T20:01:46+00:00",
+  "prompt_file": "prompts/T01_voice_kpis.txt"
+}

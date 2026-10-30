@@ -1,0 +1,101 @@
+{
+  "model": "adaption:deepseek-v4-flash",
+  "task": "T01_voice_kpis",
+  "trial": 1,
+  "passed": true,
+  "score": 1.0,
+  "attempts_used": 1,
+  "first_attempt_passed": true,
+  "grade": {
+    "passed": true,
+    "score": 1.0,
+    "matched": 16,
+    "expected_rows": 16,
+    "returned_rows": 16,
+    "problems": []
+  },
+  "extracted_sql": "WITH voice_rows AS (\n  SELECT\n    s.district,\n    c.technology,\n    p.cell_id,\n    p.collected_at_utc,\n    CASE WHEN cc.clock_mode = 'LOCAL'\n         THEN p.ne_period_start - INTERVAL '2 hours'\n         ELSE p.ne_period_start\n    END AS true_period_start,\n    p.call_attempts,\n    p.call_setup_success,\n    p.call_drops\n  FROM pm_cell_15min p\n  JOIN cells c ON p.cell_id = c.cell_id\n  JOIN sites s ON c.site_id = s.site_id\n  LEFT JOIN ne_clock_config cc\n    ON cc.site_id = c.site_id\n   AND p.collected_at_utc >= cc.valid_from_utc\n   AND (cc.valid_to_utc IS NULL OR p.collected_at_utc < cc.valid_to_utc)\n  WHERE c.technology IN ('2G', '3G')\n),\nranked AS (\n  SELECT *,\n         ROW_NUMBER() OVER (\n           PARTITION BY cell_id, true_period_start\n           ORDER BY collected_at_utc DESC\n         ) AS rn\n  FROM voice_rows\n),\nreport_day_voice AS (\n  SELECT district, technology, call_attempts, call_setup_success, call_drops\n  FROM ranked\n  WHERE rn = 1\n    AND true_period_start >= TIMESTAMP '2026-10-26 22:00:00'\n    AND true_period_start <  TIMESTAMP '2026-10-27 22:00:00'\n)\nSELECT\n  district,\n  technology,\n  ROUND(100.0 * SUM(call_setup_success) / NULLIF(SUM(call_attempts), 0), 2) AS cssr_pct,\n  ROUND(100.0 * SUM(call_drops) / NULLIF(SUM(call_setup_success), 0), 2) AS cdr_pct\nFROM report_day_voice\nGROUP BY district, technology\nHAVING SUM(call_attempts) > 0\nORDER BY district, technology;",
+  "response": {
+    "content": "```sql\nWITH voice_rows AS (\n  SELECT\n    s.district,\n    c.technology,\n    p.cell_id,\n    p.collected_at_utc,\n    CASE WHEN cc.clock_mode = 'LOCAL'\n         THEN p.ne_period_start - INTERVAL '2 hours'\n         ELSE p.ne_period_start\n    END AS true_period_start,\n    p.call_attempts,\n    p.call_setup_success,\n    p.call_drops\n  FROM pm_cell_15min p\n  JOIN cells c ON p.cell_id = c.cell_id\n  JOIN sites s ON c.site_id = s.site_id\n  LEFT JOIN ne_clock_config cc\n    ON cc.site_id = c.site_id\n   AND p.collected_at_utc >= cc.valid_from_utc\n   AND (cc.valid_to_utc IS NULL OR p.collected_at_utc < cc.valid_to_utc)\n  WHERE c.technology IN ('2G', '3G')\n),\nranked AS (\n  SELECT *,\n         ROW_NUMBER() OVER (\n           PARTITION BY cell_id, true_period_start\n           ORDER BY collected_at_utc DESC\n         ) AS rn\n  FROM voice_rows\n),\nreport_day_voice AS (\n  SELECT district, technology, call_attempts, call_setup_success, call_drops\n  FROM ranked\n  WHERE rn = 1\n    AND true_period_start >= TIMESTAMP '2026-10-26 22:00:00'\n    AND true_period_start <  TIMESTAMP '2026-10-27 22:00:00'\n)\nSELECT\n  district,\n  technology,\n  ROUND(100.0 * SUM(call_setup_success) / NULLIF(SUM(call_attempts), 0), 2) AS cssr_pct,\n  ROUND(100.0 * SUM(call_drops) / NULLIF(SUM(call_setup_success), 0), 2) AS cdr_pct\nFROM report_day_voice\nGROUP BY district, technology\nHAVING SUM(call_attempts) > 0\nORDER BY district, technology;\n```",
+    "reasoning": null,
+    "finish_reason": "completed",
+    "model_reported": "deepseek-v4-flash",
+    "usage": {
+      "input_tokens": 3421,
+      "output_tokens": 8698,
+      "total_tokens": 12119,
+      "input_tokens_details": {
+        "audio_tokens": null,
+        "cached_tokens": 0,
+        "cached_tokens_details": null,
+        "image_tokens": null,
+        "text_tokens": null,
+        "video_tokens": null,
+        "cache_write_tokens": 3328,
+        "input_tokens_per_turn": [],
+        "cached_tokens_per_turn": []
+      },
+      "output_tokens_details": {
+        "audio_tokens": null,
+        "reasoning_tokens": 8222,
+        "text_tokens": null,
+        "tool_output_tokens": 0,
+        "output_tokens_per_turn": [],
+        "tool_output_tokens_per_turn": []
+      },
+      "cost": 0.0013116466
+    },
+    "cost_usd": 0.0,
+    "latency_s": 51.99
+  },
+  "attempts": [
+    {
+      "attempt": 1,
+      "response": {
+        "content": "```sql\nWITH voice_rows AS (\n  SELECT\n    s.district,\n    c.technology,\n    p.cell_id,\n    p.collected_at_utc,\n    CASE WHEN cc.clock_mode = 'LOCAL'\n         THEN p.ne_period_start - INTERVAL '2 hours'\n         ELSE p.ne_period_start\n    END AS true_period_start,\n    p.call_attempts,\n    p.call_setup_success,\n    p.call_drops\n  FROM pm_cell_15min p\n  JOIN cells c ON p.cell_id = c.cell_id\n  JOIN sites s ON c.site_id = s.site_id\n  LEFT JOIN ne_clock_config cc\n    ON cc.site_id = c.site_id\n   AND p.collected_at_utc >= cc.valid_from_utc\n   AND (cc.valid_to_utc IS NULL OR p.collected_at_utc < cc.valid_to_utc)\n  WHERE c.technology IN ('2G', '3G')\n),\nranked AS (\n  SELECT *,\n         ROW_NUMBER() OVER (\n           PARTITION BY cell_id, true_period_start\n           ORDER BY collected_at_utc DESC\n         ) AS rn\n  FROM voice_rows\n),\nreport_day_voice AS (\n  SELECT district, technology, call_attempts, call_setup_success, call_drops\n  FROM ranked\n  WHERE rn = 1\n    AND true_period_start >= TIMESTAMP '2026-10-26 22:00:00'\n    AND true_period_start <  TIMESTAMP '2026-10-27 22:00:00'\n)\nSELECT\n  district,\n  technology,\n  ROUND(100.0 * SUM(call_setup_success) / NULLIF(SUM(call_attempts), 0), 2) AS cssr_pct,\n  ROUND(100.0 * SUM(call_drops) / NULLIF(SUM(call_setup_success), 0), 2) AS cdr_pct\nFROM report_day_voice\nGROUP BY district, technology\nHAVING SUM(call_attempts) > 0\nORDER BY district, technology;\n```",
+        "reasoning": null,
+        "finish_reason": "completed",
+        "model_reported": "deepseek-v4-flash",
+        "usage": {
+          "input_tokens": 3421,
+          "output_tokens": 8698,
+          "total_tokens": 12119,
+          "input_tokens_details": {
+            "audio_tokens": null,
+            "cached_tokens": 0,
+            "cached_tokens_details": null,
+            "image_tokens": null,
+            "text_tokens": null,
+            "video_tokens": null,
+            "cache_write_tokens": 3328,
+            "input_tokens_per_turn": [],
+            "cached_tokens_per_turn": []
+          },
+          "output_tokens_details": {
+            "audio_tokens": null,
+            "reasoning_tokens": 8222,
+            "text_tokens": null,
+            "tool_output_tokens": 0,
+            "output_tokens_per_turn": [],
+            "tool_output_tokens_per_turn": []
+          },
+          "cost": 0.0013116466
+        },
+        "cost_usd": 0.0,
+        "latency_s": 51.99
+      },
+      "extracted_sql": "WITH voice_rows AS (\n  SELECT\n    s.district,\n    c.technology,\n    p.cell_id,\n    p.collected_at_utc,\n    CASE WHEN cc.clock_mode = 'LOCAL'\n         THEN p.ne_period_start - INTERVAL '2 hours'\n         ELSE p.ne_period_start\n    END AS true_period_start,\n    p.call_attempts,\n    p.call_setup_success,\n    p.call_drops\n  FROM pm_cell_15min p\n  JOIN cells c ON p.cell_id = c.cell_id\n  JOIN sites s ON c.site_id = s.site_id\n  LEFT JOIN ne_clock_config cc\n    ON cc.site_id = c.site_id\n   AND p.collected_at_utc >= cc.valid_from_utc\n   AND (cc.valid_to_utc IS NULL OR p.collected_at_utc < cc.valid_to_utc)\n  WHERE c.technology IN ('2G', '3G')\n),\nranked AS (\n  SELECT *,\n         ROW_NUMBER() OVER (\n           PARTITION BY cell_id, true_period_start\n           ORDER BY collected_at_utc DESC\n         ) AS rn\n  FROM voice_rows\n),\nreport_day_voice AS (\n  SELECT district, technology, call_attempts, call_setup_success, call_drops\n  FROM ranked\n  WHERE rn = 1\n    AND true_period_start >= TIMESTAMP '2026-10-26 22:00:00'\n    AND true_period_start <  TIMESTAMP '2026-10-27 22:00:00'\n)\nSELECT\n  district,\n  technology,\n  ROUND(100.0 * SUM(call_setup_success) / NULLIF(SUM(call_attempts), 0), 2) AS cssr_pct,\n  ROUND(100.0 * SUM(call_drops) / NULLIF(SUM(call_setup_success), 0), 2) AS cdr_pct\nFROM report_day_voice\nGROUP BY district, technology\nHAVING SUM(call_attempts) > 0\nORDER BY district, technology;",
+      "grade": {
+        "passed": true,
+        "score": 1.0,
+        "matched": 16,
+        "expected_rows": 16,
+        "returned_rows": 16,
+        "problems": []
+      }
+    }
+  ],
+  "api_error": null,
+  "timestamp_utc": "2026-10-30T19:25:54+00:00",
+  "prompt_file": "prompts/T01_voice_kpis.txt"
+}

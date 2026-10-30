@@ -1,0 +1,101 @@
+{
+  "model": "adaption:deepseek-v4-flash",
+  "task": "T02_cell_availability",
+  "trial": 1,
+  "passed": true,
+  "score": 1.0,
+  "attempts_used": 1,
+  "first_attempt_passed": true,
+  "grade": {
+    "passed": true,
+    "score": 1.0,
+    "matched": 498,
+    "expected_rows": 498,
+    "returned_rows": 498,
+    "problems": []
+  },
+  "extracted_sql": "WITH adjusted AS (\n  SELECT\n    p.cell_id,\n    p.collected_at_utc,\n    p.unavailable_seconds,\n    CASE\n      WHEN ncc.clock_mode = 'LOCAL' THEN p.ne_period_start - INTERVAL 2 HOUR\n      ELSE p.ne_period_start\n    END AS true_period_start\n  FROM pm_cell_15min p\n  JOIN cells c ON p.cell_id = c.cell_id\n  LEFT JOIN ne_clock_config ncc\n    ON ncc.site_id = c.site_id\n    AND p.collected_at_utc >= ncc.valid_from_utc\n    AND (ncc.valid_to_utc IS NULL OR p.collected_at_utc < ncc.valid_to_utc)\n),\n\ndeduplicated AS (\n  SELECT\n    cell_id,\n    true_period_start,\n    unavailable_seconds,\n    ROW_NUMBER() OVER (\n      PARTITION BY cell_id, true_period_start\n      ORDER BY collected_at_utc DESC\n    ) AS rn\n  FROM adjusted\n  WHERE true_period_start >= TIMESTAMP '2026-10-26 22:00:00'\n    AND true_period_start < TIMESTAMP '2026-10-27 22:00:00'\n)\n\nSELECT\n  cell_id,\n  CAST(COUNT(*) AS INTEGER) AS collected_rops,\n  ROUND(\n    100.0 * SUM(900 - COALESCE(unavailable_seconds, 0)) / (900.0 * COUNT(*)),\n    2\n  ) AS availability_pct\nFROM deduplicated\nWHERE rn = 1\nGROUP BY cell_id\nORDER BY cell_id;",
+  "response": {
+    "content": "```sql\nWITH adjusted AS (\n  SELECT\n    p.cell_id,\n    p.collected_at_utc,\n    p.unavailable_seconds,\n    CASE\n      WHEN ncc.clock_mode = 'LOCAL' THEN p.ne_period_start - INTERVAL 2 HOUR\n      ELSE p.ne_period_start\n    END AS true_period_start\n  FROM pm_cell_15min p\n  JOIN cells c ON p.cell_id = c.cell_id\n  LEFT JOIN ne_clock_config ncc\n    ON ncc.site_id = c.site_id\n    AND p.collected_at_utc >= ncc.valid_from_utc\n    AND (ncc.valid_to_utc IS NULL OR p.collected_at_utc < ncc.valid_to_utc)\n),\n\ndeduplicated AS (\n  SELECT\n    cell_id,\n    true_period_start,\n    unavailable_seconds,\n    ROW_NUMBER() OVER (\n      PARTITION BY cell_id, true_period_start\n      ORDER BY collected_at_utc DESC\n    ) AS rn\n  FROM adjusted\n  WHERE true_period_start >= TIMESTAMP '2026-10-26 22:00:00'\n    AND true_period_start < TIMESTAMP '2026-10-27 22:00:00'\n)\n\nSELECT\n  cell_id,\n  CAST(COUNT(*) AS INTEGER) AS collected_rops,\n  ROUND(\n    100.0 * SUM(900 - COALESCE(unavailable_seconds, 0)) / (900.0 * COUNT(*)),\n    2\n  ) AS availability_pct\nFROM deduplicated\nWHERE rn = 1\nGROUP BY cell_id\nORDER BY cell_id;\n```",
+    "reasoning": null,
+    "finish_reason": "completed",
+    "model_reported": "deepseek-v4-flash",
+    "usage": {
+      "input_tokens": 3376,
+      "output_tokens": 6475,
+      "total_tokens": 9851,
+      "input_tokens_details": {
+        "audio_tokens": null,
+        "cached_tokens": 3072,
+        "cached_tokens_details": null,
+        "image_tokens": null,
+        "text_tokens": null,
+        "video_tokens": null,
+        "cache_write_tokens": 256,
+        "input_tokens_per_turn": [],
+        "cached_tokens_per_turn": []
+      },
+      "output_tokens_details": {
+        "audio_tokens": null,
+        "reasoning_tokens": 6104,
+        "text_tokens": null,
+        "tool_output_tokens": 0,
+        "output_tokens_per_turn": [],
+        "tool_output_tokens_per_turn": []
+      },
+      "cost": 0.000881100568
+    },
+    "cost_usd": 0.0,
+    "latency_s": 163.06
+  },
+  "attempts": [
+    {
+      "attempt": 1,
+      "response": {
+        "content": "```sql\nWITH adjusted AS (\n  SELECT\n    p.cell_id,\n    p.collected_at_utc,\n    p.unavailable_seconds,\n    CASE\n      WHEN ncc.clock_mode = 'LOCAL' THEN p.ne_period_start - INTERVAL 2 HOUR\n      ELSE p.ne_period_start\n    END AS true_period_start\n  FROM pm_cell_15min p\n  JOIN cells c ON p.cell_id = c.cell_id\n  LEFT JOIN ne_clock_config ncc\n    ON ncc.site_id = c.site_id\n    AND p.collected_at_utc >= ncc.valid_from_utc\n    AND (ncc.valid_to_utc IS NULL OR p.collected_at_utc < ncc.valid_to_utc)\n),\n\ndeduplicated AS (\n  SELECT\n    cell_id,\n    true_period_start,\n    unavailable_seconds,\n    ROW_NUMBER() OVER (\n      PARTITION BY cell_id, true_period_start\n      ORDER BY collected_at_utc DESC\n    ) AS rn\n  FROM adjusted\n  WHERE true_period_start >= TIMESTAMP '2026-10-26 22:00:00'\n    AND true_period_start < TIMESTAMP '2026-10-27 22:00:00'\n)\n\nSELECT\n  cell_id,\n  CAST(COUNT(*) AS INTEGER) AS collected_rops,\n  ROUND(\n    100.0 * SUM(900 - COALESCE(unavailable_seconds, 0)) / (900.0 * COUNT(*)),\n    2\n  ) AS availability_pct\nFROM deduplicated\nWHERE rn = 1\nGROUP BY cell_id\nORDER BY cell_id;\n```",
+        "reasoning": null,
+        "finish_reason": "completed",
+        "model_reported": "deepseek-v4-flash",
+        "usage": {
+          "input_tokens": 3376,
+          "output_tokens": 6475,
+          "total_tokens": 9851,
+          "input_tokens_details": {
+            "audio_tokens": null,
+            "cached_tokens": 3072,
+            "cached_tokens_details": null,
+            "image_tokens": null,
+            "text_tokens": null,
+            "video_tokens": null,
+            "cache_write_tokens": 256,
+            "input_tokens_per_turn": [],
+            "cached_tokens_per_turn": []
+          },
+          "output_tokens_details": {
+            "audio_tokens": null,
+            "reasoning_tokens": 6104,
+            "text_tokens": null,
+            "tool_output_tokens": 0,
+            "output_tokens_per_turn": [],
+            "tool_output_tokens_per_turn": []
+          },
+          "cost": 0.000881100568
+        },
+        "cost_usd": 0.0,
+        "latency_s": 163.06
+      },
+      "extracted_sql": "WITH adjusted AS (\n  SELECT\n    p.cell_id,\n    p.collected_at_utc,\n    p.unavailable_seconds,\n    CASE\n      WHEN ncc.clock_mode = 'LOCAL' THEN p.ne_period_start - INTERVAL 2 HOUR\n      ELSE p.ne_period_start\n    END AS true_period_start\n  FROM pm_cell_15min p\n  JOIN cells c ON p.cell_id = c.cell_id\n  LEFT JOIN ne_clock_config ncc\n    ON ncc.site_id = c.site_id\n    AND p.collected_at_utc >= ncc.valid_from_utc\n    AND (ncc.valid_to_utc IS NULL OR p.collected_at_utc < ncc.valid_to_utc)\n),\n\ndeduplicated AS (\n  SELECT\n    cell_id,\n    true_period_start,\n    unavailable_seconds,\n    ROW_NUMBER() OVER (\n      PARTITION BY cell_id, true_period_start\n      ORDER BY collected_at_utc DESC\n    ) AS rn\n  FROM adjusted\n  WHERE true_period_start >= TIMESTAMP '2026-10-26 22:00:00'\n    AND true_period_start < TIMESTAMP '2026-10-27 22:00:00'\n)\n\nSELECT\n  cell_id,\n  CAST(COUNT(*) AS INTEGER) AS collected_rops,\n  ROUND(\n    100.0 * SUM(900 - COALESCE(unavailable_seconds, 0)) / (900.0 * COUNT(*)),\n    2\n  ) AS availability_pct\nFROM deduplicated\nWHERE rn = 1\nGROUP BY cell_id\nORDER BY cell_id;",
+      "grade": {
+        "passed": true,
+        "score": 1.0,
+        "matched": 498,
+        "expected_rows": 498,
+        "returned_rows": 498,
+        "problems": []
+      }
+    }
+  ],
+  "api_error": null,
+  "timestamp_utc": "2026-10-30T19:27:58+00:00",
+  "prompt_file": "prompts/T02_cell_availability.txt"
+}

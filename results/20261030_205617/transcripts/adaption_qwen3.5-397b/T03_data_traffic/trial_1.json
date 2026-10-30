@@ -1,0 +1,21 @@
+{
+  "model": "adaption:qwen3.5-397b",
+  "task": "T03_data_traffic",
+  "trial": 1,
+  "passed": false,
+  "score": 0.0,
+  "grade": {
+    "passed": false,
+    "score": 0.0,
+    "error": "API error: The api_key client option must be set either by passing api_key to the client or by setting the ADAPTION_API_KEY environment variable"
+  },
+  "extracted_sql": "",
+  "response": {
+    "content": "",
+    "usage": {},
+    "cost_usd": 0.0
+  },
+  "api_error": "The api_key client option must be set either by passing api_key to the client or by setting the ADAPTION_API_KEY environment variable",
+  "timestamp_utc": "2026-10-30T18:56:17+00:00",
+  "prompt_file": "prompts/T03_data_traffic.txt"
+}

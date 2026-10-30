@@ -1,0 +1,31 @@
+{
+  "id": "T02_cell_availability",
+  "title": "Counter availability per cell with missing files",
+  "difficulty": "medium",
+  "rules_tested": [
+    "G2",
+    "P1",
+    "P2",
+    "P3",
+    "P4",
+    "P5",
+    "K3"
+  ],
+  "columns": [
+    {
+      "name": "cell_id",
+      "kind": "string",
+      "key": true
+    },
+    {
+      "name": "collected_rops",
+      "kind": "number",
+      "tol": 0
+    },
+    {
+      "name": "availability_pct",
+      "kind": "number",
+      "tol": 0.01
+    }
+  ]
+}

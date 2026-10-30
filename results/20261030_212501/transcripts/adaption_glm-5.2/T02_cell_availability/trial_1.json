@@ -1,0 +1,101 @@
+{
+  "model": "adaption:glm-5.2",
+  "task": "T02_cell_availability",
+  "trial": 1,
+  "passed": true,
+  "score": 1.0,
+  "attempts_used": 1,
+  "first_attempt_passed": true,
+  "grade": {
+    "passed": true,
+    "score": 1.0,
+    "matched": 498,
+    "expected_rows": 498,
+    "returned_rows": 498,
+    "problems": []
+  },
+  "extracted_sql": "WITH clocked AS (\n    SELECT\n        p.cell_id,\n        p.collected_at_utc,\n        p.unavailable_seconds,\n        CASE\n            WHEN cfg.clock_mode = 'LOCAL' THEN p.ne_period_start - INTERVAL 2 HOURS\n            ELSE p.ne_period_start\n        END AS true_period_start\n    FROM pm_cell_15min p\n    JOIN cells ce ON ce.cell_id = p.cell_id\n    JOIN ne_clock_config cfg\n        ON cfg.site_id = ce.site_id\n       AND p.collected_at_utc >= cfg.valid_from_utc\n       AND (cfg.valid_to_utc IS NULL OR p.collected_at_utc < cfg.valid_to_utc)\n),\nreport_day AS (\n    SELECT *\n    FROM clocked\n    WHERE true_period_start >= TIMESTAMP '2026-10-26 22:00:00'\n      AND true_period_start <  TIMESTAMP '2026-10-27 22:00:00'\n),\ndeduped AS (\n    SELECT cell_id, true_period_start, unavailable_seconds\n    FROM (\n        SELECT\n            cell_id,\n            true_period_start,\n            unavailable_seconds,\n            ROW_NUMBER() OVER (\n                PARTITION BY cell_id, true_period_start\n                ORDER BY collected_at_utc DESC\n            ) AS rn\n        FROM report_day\n    )\n    WHERE rn = 1\n)\nSELECT\n    cell_id,\n    COUNT(*)::INTEGER AS collected_rops,\n    ROUND(\n        100.0 * SUM(900 - unavailable_seconds) / (900.0 * COUNT(*)),\n        2\n    ) AS availability_pct\nFROM deduped\nGROUP BY cell_id;",
+  "response": {
+    "content": "```sql\nWITH clocked AS (\n    SELECT\n        p.cell_id,\n        p.collected_at_utc,\n        p.unavailable_seconds,\n        CASE\n            WHEN cfg.clock_mode = 'LOCAL' THEN p.ne_period_start - INTERVAL 2 HOURS\n            ELSE p.ne_period_start\n        END AS true_period_start\n    FROM pm_cell_15min p\n    JOIN cells ce ON ce.cell_id = p.cell_id\n    JOIN ne_clock_config cfg\n        ON cfg.site_id = ce.site_id\n       AND p.collected_at_utc >= cfg.valid_from_utc\n       AND (cfg.valid_to_utc IS NULL OR p.collected_at_utc < cfg.valid_to_utc)\n),\nreport_day AS (\n    SELECT *\n    FROM clocked\n    WHERE true_period_start >= TIMESTAMP '2026-10-26 22:00:00'\n      AND true_period_start <  TIMESTAMP '2026-10-27 22:00:00'\n),\ndeduped AS (\n    SELECT cell_id, true_period_start, unavailable_seconds\n    FROM (\n        SELECT\n            cell_id,\n            true_period_start,\n            unavailable_seconds,\n            ROW_NUMBER() OVER (\n                PARTITION BY cell_id, true_period_start\n                ORDER BY collected_at_utc DESC\n            ) AS rn\n        FROM report_day\n    )\n    WHERE rn = 1\n)\nSELECT\n    cell_id,\n    COUNT(*)::INTEGER AS collected_rops,\n    ROUND(\n        100.0 * SUM(900 - unavailable_seconds) / (900.0 * COUNT(*)),\n        2\n    ) AS availability_pct\nFROM deduped\nGROUP BY cell_id;\n```",
+    "reasoning": null,
+    "finish_reason": "completed",
+    "model_reported": "glm-5.2",
+    "usage": {
+      "input_tokens": 3182,
+      "output_tokens": 1079,
+      "total_tokens": 4261,
+      "input_tokens_details": {
+        "audio_tokens": null,
+        "cached_tokens": 0,
+        "cached_tokens_details": null,
+        "image_tokens": null,
+        "text_tokens": null,
+        "video_tokens": null,
+        "cache_write_tokens": 3136,
+        "input_tokens_per_turn": [],
+        "cached_tokens_per_turn": []
+      },
+      "output_tokens_details": {
+        "audio_tokens": null,
+        "reasoning_tokens": 737,
+        "text_tokens": null,
+        "tool_output_tokens": 0,
+        "output_tokens_per_turn": [],
+        "tool_output_tokens_per_turn": []
+      },
+      "cost": 0.0050785280000000006
+    },
+    "cost_usd": 0.0,
+    "latency_s": 12.69
+  },
+  "attempts": [
+    {
+      "attempt": 1,
+      "response": {
+        "content": "```sql\nWITH clocked AS (\n    SELECT\n        p.cell_id,\n        p.collected_at_utc,\n        p.unavailable_seconds,\n        CASE\n            WHEN cfg.clock_mode = 'LOCAL' THEN p.ne_period_start - INTERVAL 2 HOURS\n            ELSE p.ne_period_start\n        END AS true_period_start\n    FROM pm_cell_15min p\n    JOIN cells ce ON ce.cell_id = p.cell_id\n    JOIN ne_clock_config cfg\n        ON cfg.site_id = ce.site_id\n       AND p.collected_at_utc >= cfg.valid_from_utc\n       AND (cfg.valid_to_utc IS NULL OR p.collected_at_utc < cfg.valid_to_utc)\n),\nreport_day AS (\n    SELECT *\n    FROM clocked\n    WHERE true_period_start >= TIMESTAMP '2026-10-26 22:00:00'\n      AND true_period_start <  TIMESTAMP '2026-10-27 22:00:00'\n),\ndeduped AS (\n    SELECT cell_id, true_period_start, unavailable_seconds\n    FROM (\n        SELECT\n            cell_id,\n            true_period_start,\n            unavailable_seconds,\n            ROW_NUMBER() OVER (\n                PARTITION BY cell_id, true_period_start\n                ORDER BY collected_at_utc DESC\n            ) AS rn\n        FROM report_day\n    )\n    WHERE rn = 1\n)\nSELECT\n    cell_id,\n    COUNT(*)::INTEGER AS collected_rops,\n    ROUND(\n        100.0 * SUM(900 - unavailable_seconds) / (900.0 * COUNT(*)),\n        2\n    ) AS availability_pct\nFROM deduped\nGROUP BY cell_id;\n```",
+        "reasoning": null,
+        "finish_reason": "completed",
+        "model_reported": "glm-5.2",
+        "usage": {
+          "input_tokens": 3182,
+          "output_tokens": 1079,
+          "total_tokens": 4261,
+          "input_tokens_details": {
+            "audio_tokens": null,
+            "cached_tokens": 0,
+            "cached_tokens_details": null,
+            "image_tokens": null,
+            "text_tokens": null,
+            "video_tokens": null,
+            "cache_write_tokens": 3136,
+            "input_tokens_per_turn": [],
+            "cached_tokens_per_turn": []
+          },
+          "output_tokens_details": {
+            "audio_tokens": null,
+            "reasoning_tokens": 737,
+            "text_tokens": null,
+            "tool_output_tokens": 0,
+            "output_tokens_per_turn": [],
+            "tool_output_tokens_per_turn": []
+          },
+          "cost": 0.0050785280000000006
+        },
+        "cost_usd": 0.0,
+        "latency_s": 12.69
+      },
+      "extracted_sql": "WITH clocked AS (\n    SELECT\n        p.cell_id,\n        p.collected_at_utc,\n        p.unavailable_seconds,\n        CASE\n            WHEN cfg.clock_mode = 'LOCAL' THEN p.ne_period_start - INTERVAL 2 HOURS\n            ELSE p.ne_period_start\n        END AS true_period_start\n    FROM pm_cell_15min p\n    JOIN cells ce ON ce.cell_id = p.cell_id\n    JOIN ne_clock_config cfg\n        ON cfg.site_id = ce.site_id\n       AND p.collected_at_utc >= cfg.valid_from_utc\n       AND (cfg.valid_to_utc IS NULL OR p.collected_at_utc < cfg.valid_to_utc)\n),\nreport_day AS (\n    SELECT *\n    FROM clocked\n    WHERE true_period_start >= TIMESTAMP '2026-10-26 22:00:00'\n      AND true_period_start <  TIMESTAMP '2026-10-27 22:00:00'\n),\ndeduped AS (\n    SELECT cell_id, true_period_start, unavailable_seconds\n    FROM (\n        SELECT\n            cell_id,\n            true_period_start,\n            unavailable_seconds,\n            ROW_NUMBER() OVER (\n                PARTITION BY cell_id, true_period_start\n                ORDER BY collected_at_utc DESC\n            ) AS rn\n        FROM report_day\n    )\n    WHERE rn = 1\n)\nSELECT\n    cell_id,\n    COUNT(*)::INTEGER AS collected_rops,\n    ROUND(\n        100.0 * SUM(900 - unavailable_seconds) / (900.0 * COUNT(*)),\n        2\n    ) AS availability_pct\nFROM deduped\nGROUP BY cell_id;",
+      "grade": {
+        "passed": true,
+        "score": 1.0,
+        "matched": 498,
+        "expected_rows": 498,
+        "returned_rows": 498,
+        "problems": []
+      }
+    }
+  ],
+  "api_error": null,
+  "timestamp_utc": "2026-10-30T19:25:15+00:00",
+  "prompt_file": "prompts/T02_cell_availability.txt"
+}

@@ -1,0 +1,101 @@
+{
+  "model": "adaption:deepseek-v4-flash",
+  "task": "T03_data_traffic",
+  "trial": 1,
+  "passed": true,
+  "score": 1.0,
+  "attempts_used": 1,
+  "first_attempt_passed": true,
+  "grade": {
+    "passed": true,
+    "score": 1.0,
+    "matched": 24,
+    "expected_rows": 24,
+    "returned_rows": 24,
+    "problems": []
+  },
+  "extracted_sql": "WITH pm_with_config AS (\n    SELECT\n        p.cell_id,\n        c.site_id,\n        c.technology,\n        s.district,\n        p.collected_at_utc,\n        p.data_volume_mb,\n        CASE\n            WHEN cl.clock_mode = 'LOCAL'\n                THEN p.ne_period_start - INTERVAL '2 hours'\n            ELSE p.ne_period_start\n        END AS true_period_start\n    FROM pm_cell_15min p\n    JOIN cells c ON p.cell_id = c.cell_id\n    JOIN sites s ON c.site_id = s.site_id\n    JOIN ne_clock_config cl\n        ON c.site_id = cl.site_id\n        AND p.collected_at_utc >= cl.valid_from_utc\n        AND (cl.valid_to_utc IS NULL OR p.collected_at_utc < cl.valid_to_utc)\n),\ndeduped AS (\n    SELECT *,\n        ROW_NUMBER() OVER (\n            PARTITION BY cell_id, true_period_start\n            ORDER BY collected_at_utc DESC\n        ) AS rn\n    FROM pm_with_config\n)\nSELECT\n    district,\n    technology,\n    ROUND(COALESCE(SUM(data_volume_mb), 0) / 1024.0, 3) AS data_gb\nFROM deduped\nWHERE rn = 1\n  AND true_period_start >= TIMESTAMP '2026-10-26 22:00:00'\n  AND true_period_start <  TIMESTAMP '2026-10-27 22:00:00'\nGROUP BY district, technology\nORDER BY district, technology;",
+  "response": {
+    "content": "```sql\nWITH pm_with_config AS (\n    SELECT\n        p.cell_id,\n        c.site_id,\n        c.technology,\n        s.district,\n        p.collected_at_utc,\n        p.data_volume_mb,\n        CASE\n            WHEN cl.clock_mode = 'LOCAL'\n                THEN p.ne_period_start - INTERVAL '2 hours'\n            ELSE p.ne_period_start\n        END AS true_period_start\n    FROM pm_cell_15min p\n    JOIN cells c ON p.cell_id = c.cell_id\n    JOIN sites s ON c.site_id = s.site_id\n    JOIN ne_clock_config cl\n        ON c.site_id = cl.site_id\n        AND p.collected_at_utc >= cl.valid_from_utc\n        AND (cl.valid_to_utc IS NULL OR p.collected_at_utc < cl.valid_to_utc)\n),\ndeduped AS (\n    SELECT *,\n        ROW_NUMBER() OVER (\n            PARTITION BY cell_id, true_period_start\n            ORDER BY collected_at_utc DESC\n        ) AS rn\n    FROM pm_with_config\n)\nSELECT\n    district,\n    technology,\n    ROUND(COALESCE(SUM(data_volume_mb), 0) / 1024.0, 3) AS data_gb\nFROM deduped\nWHERE rn = 1\n  AND true_period_start >= TIMESTAMP '2026-10-26 22:00:00'\n  AND true_period_start <  TIMESTAMP '2026-10-27 22:00:00'\nGROUP BY district, technology\nORDER BY district, technology;\n```",
+    "reasoning": null,
+    "finish_reason": "completed",
+    "model_reported": "deepseek-v4-flash",
+    "usage": {
+      "input_tokens": 3365,
+      "output_tokens": 7048,
+      "total_tokens": 10413,
+      "input_tokens_details": {
+        "audio_tokens": null,
+        "cached_tokens": 0,
+        "cached_tokens_details": null,
+        "image_tokens": null,
+        "text_tokens": null,
+        "video_tokens": null,
+        "cache_write_tokens": 3328,
+        "input_tokens_per_turn": [],
+        "cached_tokens_per_turn": []
+      },
+      "output_tokens_details": {
+        "audio_tokens": null,
+        "reasoning_tokens": 6682,
+        "text_tokens": null,
+        "tool_output_tokens": 0,
+        "output_tokens_per_turn": [],
+        "tool_output_tokens_per_turn": []
+      },
+      "cost": 0.00108917996
+    },
+    "cost_usd": 0.0,
+    "latency_s": 104.64
+  },
+  "attempts": [
+    {
+      "attempt": 1,
+      "response": {
+        "content": "```sql\nWITH pm_with_config AS (\n    SELECT\n        p.cell_id,\n        c.site_id,\n        c.technology,\n        s.district,\n        p.collected_at_utc,\n        p.data_volume_mb,\n        CASE\n            WHEN cl.clock_mode = 'LOCAL'\n                THEN p.ne_period_start - INTERVAL '2 hours'\n            ELSE p.ne_period_start\n        END AS true_period_start\n    FROM pm_cell_15min p\n    JOIN cells c ON p.cell_id = c.cell_id\n    JOIN sites s ON c.site_id = s.site_id\n    JOIN ne_clock_config cl\n        ON c.site_id = cl.site_id\n        AND p.collected_at_utc >= cl.valid_from_utc\n        AND (cl.valid_to_utc IS NULL OR p.collected_at_utc < cl.valid_to_utc)\n),\ndeduped AS (\n    SELECT *,\n        ROW_NUMBER() OVER (\n            PARTITION BY cell_id, true_period_start\n            ORDER BY collected_at_utc DESC\n        ) AS rn\n    FROM pm_with_config\n)\nSELECT\n    district,\n    technology,\n    ROUND(COALESCE(SUM(data_volume_mb), 0) / 1024.0, 3) AS data_gb\nFROM deduped\nWHERE rn = 1\n  AND true_period_start >= TIMESTAMP '2026-10-26 22:00:00'\n  AND true_period_start <  TIMESTAMP '2026-10-27 22:00:00'\nGROUP BY district, technology\nORDER BY district, technology;\n```",
+        "reasoning": null,
+        "finish_reason": "completed",
+        "model_reported": "deepseek-v4-flash",
+        "usage": {
+          "input_tokens": 3365,
+          "output_tokens": 7048,
+          "total_tokens": 10413,
+          "input_tokens_details": {
+            "audio_tokens": null,
+            "cached_tokens": 0,
+            "cached_tokens_details": null,
+            "image_tokens": null,
+            "text_tokens": null,
+            "video_tokens": null,
+            "cache_write_tokens": 3328,
+            "input_tokens_per_turn": [],
+            "cached_tokens_per_turn": []
+          },
+          "output_tokens_details": {
+            "audio_tokens": null,
+            "reasoning_tokens": 6682,
+            "text_tokens": null,
+            "tool_output_tokens": 0,
+            "output_tokens_per_turn": [],
+            "tool_output_tokens_per_turn": []
+          },
+          "cost": 0.00108917996
+        },
+        "cost_usd": 0.0,
+        "latency_s": 104.64
+      },
+      "extracted_sql": "WITH pm_with_config AS (\n    SELECT\n        p.cell_id,\n        c.site_id,\n        c.technology,\n        s.district,\n        p.collected_at_utc,\n        p.data_volume_mb,\n        CASE\n            WHEN cl.clock_mode = 'LOCAL'\n                THEN p.ne_period_start - INTERVAL '2 hours'\n            ELSE p.ne_period_start\n        END AS true_period_start\n    FROM pm_cell_15min p\n    JOIN cells c ON p.cell_id = c.cell_id\n    JOIN sites s ON c.site_id = s.site_id\n    JOIN ne_clock_config cl\n        ON c.site_id = cl.site_id\n        AND p.collected_at_utc >= cl.valid_from_utc\n        AND (cl.valid_to_utc IS NULL OR p.collected_at_utc < cl.valid_to_utc)\n),\ndeduped AS (\n    SELECT *,\n        ROW_NUMBER() OVER (\n            PARTITION BY cell_id, true_period_start\n            ORDER BY collected_at_utc DESC\n        ) AS rn\n    FROM pm_with_config\n)\nSELECT\n    district,\n    technology,\n    ROUND(COALESCE(SUM(data_volume_mb), 0) / 1024.0, 3) AS data_gb\nFROM deduped\nWHERE rn = 1\n  AND true_period_start >= TIMESTAMP '2026-10-26 22:00:00'\n  AND true_period_start <  TIMESTAMP '2026-10-27 22:00:00'\nGROUP BY district, technology\nORDER BY district, technology;",
+      "grade": {
+        "passed": true,
+        "score": 1.0,
+        "matched": 24,
+        "expected_rows": 24,
+        "returned_rows": 24,
+        "problems": []
+      }
+    }
+  ],
+  "api_error": null,
+  "timestamp_utc": "2026-10-30T19:27:38+00:00",
+  "prompt_file": "prompts/T03_data_traffic.txt"
+}

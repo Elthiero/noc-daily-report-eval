@@ -1,0 +1,52 @@
+{
+  "model": "adaption:qwen3.5-397b",
+  "task": "T07_generator_run_hours",
+  "trial": 1,
+  "passed": true,
+  "score": 1.0,
+  "grade": {
+    "passed": true,
+    "score": 1.0,
+    "matched": 18,
+    "expected_rows": 18,
+    "returned_rows": 18,
+    "problems": []
+  },
+  "extracted_sql": "WITH grid_gen_sites AS (\n    SELECT site_id\n    FROM sites\n    WHERE power_type = 'GRID_GEN'\n),\nreadings_in_period AS (\n    SELECT \n        g.site_id,\n        g.reading_ts_utc,\n        g.run_hours_meter\n    FROM genset_readings g\n    INNER JOIN grid_gen_sites s ON g.site_id = s.site_id\n    WHERE g.reading_ts_utc >= TIMESTAMP '2026-10-26 22:00:00'\n      AND g.reading_ts_utc <= TIMESTAMP '2026-10-27 22:00:00'\n),\ndeduped_readings AS (\n    SELECT DISTINCT\n        site_id,\n        reading_ts_utc,\n        run_hours_meter\n    FROM readings_in_period\n),\nordered_readings AS (\n    SELECT \n        site_id,\n        reading_ts_utc,\n        run_hours_meter,\n        LAG(run_hours_meter) OVER (PARTITION BY site_id ORDER BY reading_ts_utc) AS prev_meter\n    FROM deduped_readings\n),\nrun_time_calc AS (\n    SELECT \n        site_id,\n        CASE \n            WHEN prev_meter IS NULL THEN 0\n            WHEN run_hours_meter < prev_meter THEN run_hours_meter\n            ELSE run_hours_meter - prev_meter\n        END AS run_hours_diff\n    FROM ordered_readings\n),\nsite_totals AS (\n    SELECT \n        site_id,\n        SUM(run_hours_diff) AS run_hours\n    FROM run_time_calc\n    GROUP BY site_id\n)\nSELECT \n    s.site_id,\n    ROUND(COALESCE(st.run_hours, 0), 2) AS run_hours\nFROM grid_gen_sites s\nLEFT JOIN site_totals st ON s.site_id = st.site_id;",
+  "response": {
+    "content": "\n\nLooking at rule R1, I need to:\n1. Filter to GRID_GEN sites only\n2. Get readings within the report day interval (inclusive on both ends per R1)\n3. Deduplicate readings at the same timestamp\n4. Order by timestamp and calculate consecutive differences\n5. Handle meter resets (when later value < earlier value, use the later value)\n6. Sum per site and round to 2 decimals\n7. Include sites with no readings (0 run hours)\n\n```sql\nWITH grid_gen_sites AS (\n    SELECT site_id\n    FROM sites\n    WHERE power_type = 'GRID_GEN'\n),\nreadings_in_period AS (\n    SELECT \n        g.site_id,\n        g.reading_ts_utc,\n        g.run_hours_meter\n    FROM genset_readings g\n    INNER JOIN grid_gen_sites s ON g.site_id = s.site_id\n    WHERE g.reading_ts_utc >= TIMESTAMP '2026-10-26 22:00:00'\n      AND g.reading_ts_utc <= TIMESTAMP '2026-10-27 22:00:00'\n),\ndeduped_readings AS (\n    SELECT DISTINCT\n        site_id,\n        reading_ts_utc,\n        run_hours_meter\n    FROM readings_in_period\n),\nordered_readings AS (\n    SELECT \n        site_id,\n        reading_ts_utc,\n        run_hours_meter,\n        LAG(run_hours_meter) OVER (PARTITION BY site_id ORDER BY reading_ts_utc) AS prev_meter\n    FROM deduped_readings\n),\nrun_time_calc AS (\n    SELECT \n        site_id,\n        CASE \n            WHEN prev_meter IS NULL THEN 0\n            WHEN run_hours_meter < prev_meter THEN run_hours_meter\n            ELSE run_hours_meter - prev_meter\n        END AS run_hours_diff\n    FROM ordered_readings\n),\nsite_totals AS (\n    SELECT \n        site_id,\n        SUM(run_hours_diff) AS run_hours\n    FROM run_time_calc\n    GROUP BY site_id\n)\nSELECT \n    s.site_id,\n    ROUND(COALESCE(st.run_hours, 0), 2) AS run_hours\nFROM grid_gen_sites s\nLEFT JOIN site_totals st ON s.site_id = st.site_id;\n```",
+    "reasoning": null,
+    "finish_reason": "completed",
+    "model_reported": "qwen3.5-397b",
+    "usage": {
+      "input_tokens": 3560,
+      "output_tokens": 1803,
+      "total_tokens": 5363,
+      "input_tokens_details": {
+        "audio_tokens": null,
+        "cached_tokens": 0,
+        "cached_tokens_details": null,
+        "image_tokens": null,
+        "text_tokens": null,
+        "video_tokens": null,
+        "cache_write_tokens": 0,
+        "input_tokens_per_turn": [],
+        "cached_tokens_per_turn": []
+      },
+      "output_tokens_details": {
+        "audio_tokens": null,
+        "reasoning_tokens": 1301,
+        "text_tokens": null,
+        "tool_output_tokens": 0,
+        "output_tokens_per_turn": [],
+        "tool_output_tokens_per_turn": []
+      },
+      "cost": 0.0082685
+    },
+    "cost_usd": 0.0,
+    "latency_s": 23.1
+  },
+  "api_error": null,
+  "timestamp_utc": "2026-10-30T19:07:16+00:00",
+  "prompt_file": "prompts/T07_generator_run_hours.txt"
+}

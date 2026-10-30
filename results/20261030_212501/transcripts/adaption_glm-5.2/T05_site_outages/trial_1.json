@@ -1,0 +1,24 @@
+{
+  "model": "adaption:glm-5.2",
+  "task": "T05_site_outages",
+  "trial": 1,
+  "passed": false,
+  "score": 0.0,
+  "attempts_used": 0,
+  "first_attempt_passed": false,
+  "grade": {
+    "passed": false,
+    "score": 0.0,
+    "error": "API error: Adaption call failed after 4 attempts: InternalServerError: <html>\r\n<head><title>504 Gateway Time-out</title></head>\r\n<body>\r\n<center><h1>504 Gateway Time-out</h1></center>\r\n</body>\r\n</html>"
+  },
+  "extracted_sql": "",
+  "response": {
+    "content": "",
+    "usage": {},
+    "cost_usd": 0
+  },
+  "attempts": [],
+  "api_error": "Adaption call failed after 4 attempts: InternalServerError: <html>\r\n<head><title>504 Gateway Time-out</title></head>\r\n<body>\r\n<center><h1>504 Gateway Time-out</h1></center>\r\n</body>\r\n</html>",
+  "timestamp_utc": "2026-10-30T19:41:47+00:00",
+  "prompt_file": "prompts/T05_site_outages.txt"
+}
