@@ -83,6 +83,10 @@ Code-based and deterministic. No LLM judge.
   It is never told whether its result is correct. This mirrors how an engineer
   works and ensures failures reflect NOC logic, not SQL dialect slips. The
   report shows both the final pass rate and the first-try pass rate.
+- **Cut-off answers are not wrong answers.** If a model's answer is cut off
+  by the output token limit (32,000 by default, `--max-tokens`), it is asked
+  for the complete query instead of being shown a misleading SQL error, and
+  the report counts cut-off answers separately.
 
 - The answer must be exactly one read-only `SELECT`.
 - Column names must match (any order, any case). Row order never matters.
@@ -200,8 +204,14 @@ Hard tier (T05, T06, T08, T09, T10), one trial each:
 | Qwen 3.5 397B (Adaption) | `20261030_232938` | pass | pass | fail (0.00) | pass | pass | 4/5 |
 | Nemotron 3 Ultra 550B (OpenRouter, free) | `20261030_234323` | fail (0.00) | pass | fail (0.00) | pass | fail (0.60) | 2/5 |
 | Laguna S 2.1 (OpenRouter, free) | `20261030_235419` | API error | fail (SQL error) | fail (SQL error) | pass | fail (0.83) | 1/4 |
+| GPT-5.5 `gpt-5.5-2026-04-23` (OpenAI API) | `20261031_002959` | pass | pass | pass | pass | pass | 5/5 |
+| Gemini 3.1 Pro Preview (Gemini API) | `20261031_003006` | pass | pass | pass | pass | pass | 5/5 |
 
 Numbers in brackets are partial credit (share of expected rows matched).
+In run `20261031_003006` every first Gemini answer was cut off by the then
+16,000-token output limit while it was still reasoning; it passed after being
+asked again. That was a harness limit, not a model error, so the default limit
+was raised to 32,000 and cut-off answers are now reported separately.
 GLM-5.2 and DeepSeek V4 Flash on the hard tier are pending: their first
 attempts hit server timeouts before streaming was added.
 

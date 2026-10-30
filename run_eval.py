@@ -60,7 +60,12 @@ def load_tasks(selected):
     return tasks
 
 
+TRUNCATED = {"length", "max_tokens", "incomplete", "max_output_tokens"}
+
 REPAIR_MSG = {
+    "truncated": "Your previous answer was cut off by the output length limit before the final "
+                 "query was complete. Return only the complete final query in a single ```sql code "
+                 "block, with no further explanation.",
     "execution": "Running your query in DuckDB failed with this error:\n\n{error}\n\n"
                  "Fix the query. Return the complete corrected query in a single ```sql code block.",
     "no_sql": "I could not find a SQL query in a ```sql code block in your answer. "
@@ -97,9 +102,17 @@ def run_trial(client, model, spec, user_prompt, trial, args):
                 break
             if not resp.get("cost_usd") and provider_of(model) not in ("openrouter", "adaption"):
                 resp["cost_usd"] = token_cost(resp.get("usage") or {}, args)
+        truncated = str(resp.get("finish_reason") or "").lower() in TRUNCATED
         sql = prompt.extract_sql(resp.get("content", ""))
         grade = grader.grade(spec, sql)
-        attempts.append({"attempt": attempt_no + 1, "response": resp, "extracted_sql": sql, "grade": grade})
+        if truncated and not grade["passed"]:
+            # The answer was cut off by our token limit: that is a harness limit,
+            # not a wrong query. Do not show a misleading SQL error; ask for the
+            # complete query instead.
+            grade = dict(grade, error_kind="truncated",
+                         error="answer cut off by the output token limit (" + str(grade.get("error", "")) + ")")
+        attempts.append({"attempt": attempt_no + 1, "response": resp, "extracted_sql": sql,
+                         "grade": grade, "truncated": truncated})
         kind = grade.get("error_kind")
         if kind not in REPAIR_MSG:
             break
@@ -125,6 +138,7 @@ def run_trial(client, model, spec, user_prompt, trial, args):
         "passed": grade["passed"], "score": grade["score"],
         "attempts_used": len(attempts),
         "first_attempt_passed": bool(attempts and attempts[0]["grade"]["passed"]),
+        "truncated_attempts": sum(1 for a in attempts if a.get("truncated")),
         "grade": grade, "extracted_sql": final["extracted_sql"], "response": resp,
         "attempts": attempts, "api_error": api_error,
         "timestamp_utc": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
@@ -180,8 +194,8 @@ def summarise(records, tasks, models, args, run_dir):
              f"{args.temperature if args.temperature is not None else 'provider default'}. "
              f"Max output tokens: {args.max_tokens}. Repair attempts after a query fails to run: "
              f"{getattr(args, 'repair_attempts', 0)}. API errors are excluded from scores.", "",
-             "| Model | Graded trials | Pass rate | First-try pass rate | pass@k (tasks) | pass^k (tasks) | Mean partial credit | Cost (USD) | Adaption credits | API errors |",
-             "|---|---|---|---|---|---|---|---|---|---|"]
+             "| Model | Graded trials | Pass rate | First-try pass rate | pass@k (tasks) | pass^k (tasks) | Mean partial credit | Cost (USD) | Adaption credits | API errors | Cut-off answers |",
+             "|---|---|---|---|---|---|---|---|---|---|---|"]
     for m in models:
         per_task = {t["id"]: pass_stats(by[(m, t["id"])]) for t in tasks}
         mine = [r for r in graded if r["model"] == m]
@@ -201,13 +215,14 @@ def summarise(records, tasks, models, args, run_dir):
             "cost_usd": round(cost, 4),
             "adaption_credits": round(credits, 4),
             "api_errors": sum(1 for r in records if r["model"] == m and r["api_error"]),
+            "truncated_attempts": sum(r.get("truncated_attempts", 0) for r in records if r["model"] == m),
         }
         summary["models"][m] = {"overall": overall, "per_task": per_task}
         fmt = lambda v, p=True: "n/a" if v is None else (f"{v:.0%}" if p else f"{v:.2f}")  # noqa: E731
         lines.append(f"| {m} | {overall['graded_trials']} | {fmt(overall['pass_rate'])} | {fmt(overall['first_try_pass_rate'])} | "
                      f"{fmt(overall['pass_at_k'])} | {fmt(overall['pass_hat_k'])} | "
                      f"{fmt(overall['mean_score'], False)} | {overall['cost_usd']:.2f} | "
-                     f"{overall['adaption_credits']:.3f} | {overall['api_errors']} |")
+                     f"{overall['adaption_credits']:.3f} | {overall['api_errors']} | {overall['truncated_attempts']} |")
     lines += ["", "## Per task (passes / graded trials, mean partial credit)", "",
               "| Task | " + " | ".join(models) + " |",
               "|---|" + "---|" * len(models)]
@@ -228,7 +243,8 @@ def main():
     ap.add_argument("--tasks", nargs="*", default=None, help="task ids or short ids like T05 (default: all)")
     ap.add_argument("--trials", type=int, default=5)
     ap.add_argument("--temperature", type=float, default=None)
-    ap.add_argument("--max-tokens", type=int, default=16000)
+    ap.add_argument("--max-tokens", type=int, default=32000,
+                    help="output token limit per call; reasoning models need room to think")
     ap.add_argument("--workers", type=int, default=3)
     ap.add_argument("--repair-attempts", type=int, default=2,
                     help="times a model may fix a query that fails to run (it only sees the error message)")
