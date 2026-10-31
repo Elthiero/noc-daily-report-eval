@@ -133,18 +133,17 @@ python run_eval.py --models oracle --trials 1     # free smoke test
 python run_eval.py --models <model> --trials 3 --estimate
 
 # real runs: the prefix picks the provider, set only the keys you use
-export ADAPTION_API_KEY=...   # adaption:<model>
 export GEMINI_API_KEY=...     # gemini:<model>
 export EVAL_API_KEY=...       # no prefix = OpenRouter
-python run_eval.py --models adaption:qwen3.5-397b gemini:<model-id> --trials 5
+python run_eval.py --models openai:<model-id> gemini:<model-id> --trials 5
 python run_eval.py --models <provider/model> --trials 3 --budget-usd 2   # OpenRouter spending cap
 ```
 
 Not sure which model ids exist? `python list_models.py openrouter --free` lists
-free OpenRouter text models; `python list_models.py adaption|openai|anthropic|gemini`
+free OpenRouter text models; `python list_models.py openai|anthropic|gemini`
 lists the models your key can call, with the prefix to use.
 
-Supported prefixes: `adaption:`, `openai:`, `anthropic:`, `gemini:`,
+Supported prefixes: `openai:`, `anthropic:`, `gemini:`,
 `deepseek:`, `kimi:` (each with its own key variable, see `.env.example`), and
 no prefix for OpenRouter or any OpenAI-compatible endpoint (`EVAL_BASE_URL`).
 The runner stops before starting if a needed key is missing. OpenRouter
@@ -174,10 +173,7 @@ trial (`transcripts/<model>/<task>/trial_<n>.json`), `results.jsonl`,
 query) are reported separately and never counted as model failures;
 `--resume` re-runs them.
 
-Adaption answers are streamed (received piece by piece) so long answers do not
-time out on the server; set `ADAPTION_STREAM=0` to turn this off.
-
-Pinned versions: duckdb 2.0.0, requests 2.34.2, adaption 0.17.1, pytz 2026.6.
+Pinned versions: duckdb 2.0.0, requests 2.34.2, pytz 2026.6.
 
 ## Results
 
@@ -193,15 +189,13 @@ Pinned versions: duckdb 2.0.0, requests 2.34.2, adaption 0.17.1, pytz 2026.6.
 These single-trial runs were used to check that the tasks are fair and hard
 enough. They are kept in `results/` for transparency.
 
-Easy tier (T01 to T04, T07), run `20261030_215918`: Qwen 3.5 397B, GLM-5.2
-and DeepSeek V4 Flash (all via Adaption) passed every task.
+Easy tier (T01 to T04, T07): [TO FILL: easy-tier runs on the final models.]
 
 Hard tier (T05, T06, T08, T09, T10), one trial each:
 
 | Model | Run | T05 | T06 | T08 | T09 | T10 | Passed |
 |---|---|---|---|---|---|---|---|
 | Claude Sonnet 5.5 (Anthropic API) | `20261031_001153` | pass | pass | pass | pass | fail (0.60) | 4/5 |
-| Qwen 3.5 397B (Adaption) | `20261030_232938` | pass | pass | fail (0.00) | pass | pass | 4/5 |
 | Nemotron 3 Ultra 550B (OpenRouter, free) | `20261030_234323` | fail (0.00) | pass | fail (0.00) | pass | fail (0.60) | 2/5 |
 | Laguna S 2.1 (OpenRouter, free) | `20261030_235419` | API error | fail (SQL error) | fail (SQL error) | pass | fail (0.83) | 1/4 |
 | GPT-5.5 `gpt-5.5-2026-04-23` (OpenAI API) | `20261031_002959` | pass | pass | pass | pass | pass | 5/5 |
@@ -212,8 +206,6 @@ In run `20261031_003006` every first Gemini answer was cut off by the then
 16,000-token output limit while it was still reasoning; it passed after being
 asked again. That was a harness limit, not a model error, so the default limit
 was raised to 32,000 and cut-off answers are now reported separately.
-GLM-5.2 and DeepSeek V4 Flash on the hard tier are pending: their first
-attempts hit server timeouts before streaming was added.
 
 ### Per-task failure analysis
 
@@ -232,7 +224,6 @@ Include at least one task where a model came close.]
   depending on the model's tokenizer (Claude Sonnet 5.5 counted 5,867).
 - Claude Sonnet 5.5, hard tier, 1 trial: about 29,000 input and 18,000 output
   tokens in total (token counts in each transcript).
-- Adaption runs cost about 0.01 credits per task.
 - Model runs for the final table: [fill in from summary.json].
 
 ## Provenance
@@ -281,6 +272,6 @@ evalkit/                       sandboxed DB, grader, prompt builder, API clients
 validate_graders.py            grader validation
 run_eval.py                    harness (API runs)
 grade_manual.py                grades answers copied from chat apps
-list_models.py                 lists usable model ids (OpenRouter, Adaption)
+list_models.py                 lists usable model ids (OpenRouter, OpenAI, Anthropic, Gemini)
 results/                       run outputs and transcripts
 ```

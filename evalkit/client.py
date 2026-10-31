@@ -3,7 +3,6 @@
 The prefix of a model name selects the provider and the API key it uses:
 
   prefix          provider (API, not the chat app)     key environment variable
-  adaption:       Adaption Labs (Responses API, SDK)   ADAPTION_API_KEY
   openai:         OpenAI                               OPENAI_API_KEY
   anthropic:      Anthropic (OpenAI-compatible API)    ANTHROPIC_API_KEY
   gemini:         Google Gemini (OpenAI-compatible)    GEMINI_API_KEY
@@ -13,7 +12,7 @@ The prefix of a model name selects the provider and the API key it uses:
                   EVAL_BASE_URL                        (+ EVAL_BASE_URL)
   oracle          no API call; answers with the reference solution (free smoke test)
 
-Examples: adaption:qwen3.5-397b, openai:gpt-5-mini, gemini:gemini-2.5-flash,
+Examples: openai:gpt-5-mini, gemini:gemini-2.5-flash,
 deepseek:deepseek-chat, openai/gpt-5-mini (OpenRouter). Use the exact model id
 from the provider's model list. Each provider's base URL can be overridden with
 <PREFIX>_BASE_URL (for example GEMINI_BASE_URL) if it changes.
@@ -39,8 +38,6 @@ def provider_of(model):
     if model == "oracle":
         return "oracle"
     prefix = model.split(":", 1)[0] if ":" in model else None
-    if prefix == "adaption":
-        return "adaption"
     if prefix in PROVIDERS:
         return prefix
     return "openrouter"
@@ -51,8 +48,6 @@ def required_key(model):
     p = provider_of(model)
     if p == "oracle":
         return None
-    if p == "adaption":
-        return "ADAPTION_API_KEY"
     if p in PROVIDERS:
         return PROVIDERS[p][1]
     return "EVAL_API_KEY"
@@ -68,12 +63,9 @@ def as_messages(user):
 class ChatClient:
     def __init__(self, timeout=300):
         self.timeout = timeout
-        self._adaption = None
 
     def chat(self, model, system, user, temperature=None, max_tokens=16000, retries=4):
         p = provider_of(model)
-        if p == "adaption":
-            return self._chat_adaption(model.split(":", 1)[1], system, user, temperature, max_tokens, retries)
         if p in PROVIDERS:
             default_url, key_env = PROVIDERS[p]
             base_url = os.environ.get(f"{p.upper()}_BASE_URL", default_url)
@@ -131,59 +123,3 @@ class ChatClient:
                 last_err = str(e)
                 time.sleep(10 * (attempt + 1))
         raise RuntimeError(f"API call failed after {retries} attempts: {last_err}")
-
-    # ---------------------------------------------------------------- Adaption
-    def _chat_adaption(self, model, system, user, temperature, max_tokens, retries):
-        if self._adaption is None:
-            from adaption import Adaption  # pip install adaption
-            self._adaption = Adaption(timeout=self.timeout)
-        kwargs = {"model": model, "instructions": system,
-                  "input": user if isinstance(user, str) else as_messages(user),
-                  "max_output_tokens": max_tokens}
-        if temperature is not None:
-            kwargs["temperature"] = temperature
-        stream = os.environ.get("ADAPTION_STREAM", "1") != "0"
-        last_err = None
-        for attempt in range(retries):
-            try:
-                t0 = time.time()
-                if stream:
-                    # Long answers are streamed piece by piece: the server does
-                    # not have to hold the whole reply before sending it.
-                    text, final, status = [], None, None
-                    for ev in self._adaption.responses.create(stream=True, **kwargs):
-                        etype = getattr(ev, "type", "") or ""
-                        if etype == "response.output_text.delta" and ev.delta:
-                            text.append(ev.delta)
-                        elif etype in ("response.completed", "response.incomplete", "response.failed"):
-                            final, status = ev.response, etype.split(".", 1)[1]
-                        elif etype == "error" or etype.endswith(".error"):
-                            raise RuntimeError(f"stream error event: {ev.model_dump() if hasattr(ev, 'model_dump') else ev}")
-                    if status == "failed":
-                        raise RuntimeError(f"response failed: {getattr(final, 'error', None)}")
-                    content = (getattr(final, "output_text", None) if final is not None else None) or "".join(text)
-                    resp = final
-                else:
-                    resp = self._adaption.responses.create(**kwargs)
-                    content, status = resp.output_text or "", getattr(resp, "status", None)
-                latency = time.time() - t0
-                usage = getattr(resp, "usage", None) if resp is not None else None
-                usage = usage.model_dump() if hasattr(usage, "model_dump") else (usage or {})
-                return {
-                    "content": content or "",
-                    "reasoning": None,
-                    "finish_reason": status,
-                    "model_reported": getattr(resp, "model", model) if resp is not None else model,
-                    "usage": usage,
-                    "cost_usd": 0.0,  # Adaption bills in credits, not USD
-                    "latency_s": round(latency, 2),
-                    "streamed": stream,
-                }
-            except Exception as e:  # noqa: BLE001
-                detail = [f"{type(e).__name__}: {e}"]
-                for attr in ("status_code", "body"):
-                    if getattr(e, attr, None):
-                        detail.append(f"{attr}={str(getattr(e, attr))[:300]}")
-                last_err = " | ".join(detail)
-                time.sleep(10 * (attempt + 1))
-        raise RuntimeError(f"Adaption call failed after {retries} attempts: {last_err}")

@@ -2,7 +2,6 @@
 
   python list_models.py openrouter          # text chat models on OpenRouter
   python list_models.py openrouter --free   # only the free ones (ids end in :free)
-  python list_models.py adaption            # models your Adaption key can call
   python list_models.py openai              # models your OpenAI key can call
   python list_models.py anthropic           # models your Anthropic key can call
   python list_models.py gemini              # models your Gemini key can call
@@ -51,19 +50,6 @@ def openrouter(free_only, min_context):
           "\nFree models are often rate limited or busy: if one returns HTTP 429/503, try another.")
 
 
-def adaption():
-    if not os.environ.get("ADAPTION_API_KEY"):
-        sys.exit("ADAPTION_API_KEY is not set (put it in .env)")
-    from adaption import Adaption
-    client = Adaption()
-    models = client.models.list(type="hosted")
-    items = getattr(models, "data", None) or list(models)
-    print("Use these as --models adaption:<id>")
-    for m in items:
-        mid = getattr(m, "id", None) or (m.get("id") if isinstance(m, dict) else m)
-        print(f"  adaption:{mid}")
-
-
 def direct(provider):
     key_env = {"openai": "OPENAI_API_KEY", "anthropic": "ANTHROPIC_API_KEY", "gemini": "GEMINI_API_KEY"}[provider]
     key = os.environ.get(key_env)
@@ -92,15 +78,13 @@ def direct(provider):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("provider", choices=["openrouter", "adaption", "openai", "anthropic", "gemini"])
+    ap.add_argument("provider", choices=["openrouter", "openai", "anthropic", "gemini"])
     ap.add_argument("--free", action="store_true", help="OpenRouter: only free models")
     ap.add_argument("--min-context", type=int, default=16000)
     args = ap.parse_args()
     load_env(ROOT / ".env")
     if args.provider == "openrouter":
         openrouter(args.free, args.min_context)
-    elif args.provider == "adaption":
-        adaption()
     else:
         direct(args.provider)
 

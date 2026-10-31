@@ -8,8 +8,8 @@ Examples:
   # how big is the prompt and how many calls would a run make?
   python run_eval.py --models openai/gpt-5-mini --trials 3 --estimate
 
-  # Adaption open models (export ADAPTION_API_KEY first)
-  python run_eval.py --models adaption:qwen3.5-397b adaption:glm-5.2 --trials 5
+  # open models through OpenRouter (export EVAL_API_KEY first)
+  python run_eval.py --models qwen/<model-id> deepseek/<model-id> --trials 5
 
   # OpenRouter models with a hard spending cap (export EVAL_API_KEY first)
   python run_eval.py --models openai/gpt-5-mini --trials 3 --budget-usd 2
@@ -100,7 +100,7 @@ def run_trial(client, model, spec, user_prompt, trial, args):
             except Exception as e:  # noqa: BLE001
                 api_error = str(e)
                 break
-            if not resp.get("cost_usd") and provider_of(model) not in ("openrouter", "adaption"):
+            if not resp.get("cost_usd") and provider_of(model) != "openrouter":
                 resp["cost_usd"] = token_cost(resp.get("usage") or {}, args)
         truncated = str(resp.get("finish_reason") or "").lower() in TRUNCATED
         sql = prompt.extract_sql(resp.get("content", ""))
@@ -194,16 +194,13 @@ def summarise(records, tasks, models, args, run_dir):
              f"{args.temperature if args.temperature is not None else 'provider default'}. "
              f"Max output tokens: {args.max_tokens}. Repair attempts after a query fails to run: "
              f"{getattr(args, 'repair_attempts', 0)}. API errors are excluded from scores.", "",
-             "| Model | Graded trials | Pass rate | First-try pass rate | pass@k (tasks) | pass^k (tasks) | Mean partial credit | Cost (USD) | Adaption credits | API errors | Cut-off answers |",
-             "|---|---|---|---|---|---|---|---|---|---|---|"]
+             "| Model | Graded trials | Pass rate | First-try pass rate | pass@k (tasks) | pass^k (tasks) | Mean partial credit | Cost (USD) | API errors | Cut-off answers |",
+             "|---|---|---|---|---|---|---|---|---|---|"]
     for m in models:
         per_task = {t["id"]: pass_stats(by[(m, t["id"])]) for t in tasks}
         mine = [r for r in graded if r["model"] == m]
         complete = [s for s in per_task.values() if s["trials"]]
         cost = sum(float(r["response"].get("cost_usd") or 0) for r in records if r["model"] == m)
-        credits = sum(float((a["response"].get("usage") or {}).get("cost") or 0)
-                      for r in records if r["model"] == m and provider_of(m) == "adaption"
-                      for a in (r.get("attempts") or [{"response": r["response"]}]))
         overall = {
             "graded_trials": len(mine),
             "pass_rate": sum(r["passed"] for r in mine) / len(mine) if mine else None,
@@ -213,7 +210,6 @@ def summarise(records, tasks, models, args, run_dir):
             "pass_hat_k": sum(s["pass_hat_k"] for s in complete) / len(complete) if complete else None,
             "mean_score": sum(r["score"] for r in mine) / len(mine) if mine else None,
             "cost_usd": round(cost, 4),
-            "adaption_credits": round(credits, 4),
             "api_errors": sum(1 for r in records if r["model"] == m and r["api_error"]),
             "truncated_attempts": sum(r.get("truncated_attempts", 0) for r in records if r["model"] == m),
         }
@@ -222,7 +218,7 @@ def summarise(records, tasks, models, args, run_dir):
         lines.append(f"| {m} | {overall['graded_trials']} | {fmt(overall['pass_rate'])} | {fmt(overall['first_try_pass_rate'])} | "
                      f"{fmt(overall['pass_at_k'])} | {fmt(overall['pass_hat_k'])} | "
                      f"{fmt(overall['mean_score'], False)} | {overall['cost_usd']:.2f} | "
-                     f"{overall['adaption_credits']:.3f} | {overall['api_errors']} | {overall['truncated_attempts']} |")
+                     f"{overall['api_errors']} | {overall['truncated_attempts']} |")
     lines += ["", "## Per task (passes / graded trials, mean partial credit)", "",
               "| Task | " + " | ".join(models) + " |",
               "|---|" + "---|" * len(models)]
