@@ -89,6 +89,23 @@ def main():
     clock_sites = sorted(rng.sample(pool, 5))          # NEs reporting Kigali time until fixed
     pool = [p for p in pool if p not in clock_sites]
     disc = rng.sample(pool, 3)                           # NE disconnected (PM not collected)
+
+    # Expert-tier clusters: several GRID sites of one district (chosen
+    # deterministically, no random draw) for the major-incident scenarios.
+    site_info = {s["site_id"]: s for s in sites}
+    free = [p for p in pool if p not in disc and site_info[p]["power_type"] in ("GRID", "SOLAR_HYBRID")]
+    by_district = {}
+    for p in sorted(free):
+        by_district.setdefault(site_info[p]["district"], []).append(p)
+    order = [dname for dname in DISTRICTS if len(by_district.get(dname, [])) >= 3]
+    x_d = next(dname for dname in order if len(by_district[dname]) >= 4)
+    rest = [dname for dname in order if dname != x_d]
+    y_d, z_d = rest[0], rest[1]
+    X = by_district[x_d][:4]
+    Y = by_district[y_d][:3]
+    Z = by_district[z_d][:3]
+    cluster_sites = set(X + Y + Z)
+    pool = [p for p in pool if p not in cluster_sites]
     disc_windows = {
         disc[0]: (T(2026, 10, 27, 3, 0), T(2026, 10, 27, 6, 30)),
         disc[1]: (T(2026, 10, 26, 20, 0), T(2026, 10, 27, 1, 15)),
@@ -178,6 +195,39 @@ def main():
     # evening grid cut on a generator site: generator runs across local midnight
     add(gen_sites[5], "MAINS FAILURE", d(21, 15), d(22, 35))
     add(gen_sites[5], "GENERATOR RUNNING", d(21, 17), d(22, 40))
+
+    # X: fiber cut in one district. Three sites lose transmission within
+    # minutes, a fourth (equipment fault) goes down at the exact second the
+    # second site recovers. One site flaps for 2 minutes.
+    x1, x2, x3, x4 = X
+    s_ = dt.timedelta(seconds=1)
+    add(x1, "LINK DOWN", d(9, 10), d(11, 40))
+    add(x1, "SITE DOWN", d(9, 10) + 30 * s_, d(11, 41))
+    add(x2, "LINK DOWN", d(9, 11), d(10, 30))
+    add(x2, "SITE DOWN", d(9, 12), d(10, 30) + 30 * s_)
+    add(x3, "LINK DOWN", d(9, 13), d(12, 5))
+    add(x3, "SITE DOWN", d(9, 14), d(9, 50))
+    add(x3, "SITE DOWN", d(9, 52), d(12, 6))
+    add(x4, "SITE DOWN", d(10, 30) + 30 * s_, d(10, 58))
+    # later the same day: two sites of the district down together (no incident);
+    # x2's equipment outage lasts longer than its morning transmission outage
+    add(x1, "SITE DOWN", d(15, 0), d(15, 30))
+    add(x2, "SITE DOWN", d(15, 10), d(16, 40))
+
+    # Y: regional grid cut late in the evening (local 23:00 onwards); the
+    # batteries run out and three sites go down around local midnight.
+    for site, down_at, up_at in ((Y[0], d(21, 40), d(22, 25)),
+                                 (Y[1], d(21, 42), d(22, 10)),
+                                 (Y[2], d(21, 45), d(22, 30))):
+        add(site, "MAINS FAILURE", d(21, 0), d(23, 30))
+        add(site, "BATTERY LOW VOLTAGE", d(21, 30), d(23, 35))
+        add(site, "SITE DOWN", down_at, up_at)
+
+    # Z: three sites down together just after local midnight of the next day
+    # (still 27 Oct in UTC): not part of the report day.
+    add(Z[0], "SITE DOWN", d(22, 15), d(22, 50))
+    add(Z[1], "SITE DOWN", d(22, 16), d(22, 55))
+    add(Z[2], "SITE DOWN", d(22, 18), d(22, 45))
 
     # background noise
     for s in gen_sites[7:]:
@@ -342,6 +392,7 @@ def main():
     print(f"sites {len(sites)}, cells {len(cells)}, pm rows {len(pm)}, alarm events {len(alarm_out)}, "
           f"genset readings {len(gen_rows)}")
     print(f"clock-misconfigured sites: {clock_sites}")
+    print(f"fiber cut {x_d}: {X}; power cut {y_d}: {Y}; next-day cluster {z_d}: {Z}")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,40 @@
+{
+  "id": "T12_major_incidents",
+  "title": "Major incidents: 3 or more sites of a district down together",
+  "difficulty": "expert",
+  "rules_tested": [
+    "G2",
+    "L1",
+    "L2",
+    "L3",
+    "M1",
+    "M2",
+    "M3"
+  ],
+  "columns": [
+    {
+      "name": "district",
+      "kind": "string",
+      "key": true
+    },
+    {
+      "name": "incident_start_utc",
+      "kind": "timestamp",
+      "key": true
+    },
+    {
+      "name": "incident_end_utc",
+      "kind": "timestamp"
+    },
+    {
+      "name": "max_concurrent_sites",
+      "kind": "number",
+      "tol": 0
+    },
+    {
+      "name": "sites_affected",
+      "kind": "number",
+      "tol": 0
+    }
+  ]
+}

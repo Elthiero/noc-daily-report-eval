@@ -35,8 +35,8 @@ unsynchronized data caused trouble.]
 
 1. `data/generate.py` deterministically creates the raw exports of a fictional
    Rwandan operator, Inyenyeri Telecom: 60 sites, 498 2G/3G/4G cells, about
-   71,000 fifteen-minute counter rows, 107 alarm messages, an alarm
-   correlation table and 637 generator meter readings, covering a day and a
+   70,700 fifteen-minute counter rows, 151 alarm messages, an alarm
+   correlation table and 654 generator meter readings, covering a day and a
    half. All data is synthetic.
 2. `docs/data_dictionary.md` is the NOC's data guide: tables, KPI definitions
    and every rule the grader relies on (clock configuration, re-collected files,
@@ -53,9 +53,11 @@ prompt is identical for every model and saved with each run.
 
 ## Tasks
 
-Tasks come in two tiers. T01 to T07 each isolate a few rules (one report
+Tasks come in three tiers. T01 to T07 each isolate a few rules (one report
 section). T08 to T10 combine counters and alarms, or several alarm types, the
-way the real report does.
+way the real report does. T11 to T13 (expert tier) are what a NOC shift lead
+actually needs: the whole site summary in one query, major incident
+escalation, and power exposure, where every rule interacts with the others.
 
 | Task | Report section | Why it is hard |
 |---|---|---|
@@ -69,6 +71,9 @@ way the real report does.
 | T08 network_availability | Availability per district from counters and alarms | Missing counter files mean different things: a site that was down sends no files (down), a site disconnected from the management system keeps carrying traffic (up), a lost file is up. Only the alarms tell them apart, including an outage that was never cleared. |
 | T09 trouble_tickets | Tickets after alarm correlation | One ticket per root alarm: children (battery low, link down, site down) are absorbed only while a parent is still active; an earlier, already cleared mains failure is not a parent; flaps, duplicate raises and generator alarms open no extra tickets. |
 | T10 battery_backup | Battery backup time before power outages | Time since the mains failure minus the time the generator carried the site (two separate runs on one site), measured from the true start (not a re-sent raise), not cut at local midnight, on merged outages. |
+| T11 site_daily_report | One row per site: outage minutes, network availability, tickets, data, generator hours, worst root cause, RED/AMBER/GREEN status | Every rule at once. Per-site summaries must be joined without fan-out (a site with two outages and two tickets must not count four of each), non-generator sites need NULL generator hours (not 0), and the worst root cause is that of the longest outage, which at one site is not the first. |
+| T12 major_incidents | Districts with 3 or more sites down at the same time | A fiber cut takes down a district; one site flaps for 2 minutes (must not split the incident), a fourth site goes down at the exact second another recovers (must not split it or inflate the peak), and in another district a site that was never cleared joins a regional power cut around local midnight. A similar cluster just after local midnight belongs to the next day. |
+| T13 power_exposure | Minutes with a power alarm, and minutes on mains failure without a generator | Mains failure and battery low overlap and must be counted once (a union of intervals, not a sum); grid-only sites have no generator rows at all; alarms start the evening before and some are never cleared. |
 
 [YOUR REVIEW: for each task, add one sentence on why an analyst at a NOC would
 get it wrong, from your own experience.]
@@ -110,7 +115,7 @@ task:
    formatting;
 4. four equivalent answers typed differently also pass: lower-case text,
    timestamps with time zone, dates as text, DECIMAL numbers;
-5. four deliberately wrong solutions per task (40 in total, in
+5. four deliberately wrong solutions per task (52 in total, in
    `tasks/<id>/wrong/`), each encoding one realistic mistake, all **run
    without error** and fail on their logic (a crash would prove nothing);
 6. the sandbox blocks file access, multiple statements, DDL and settings
@@ -187,7 +192,9 @@ Pinned versions: duckdb 2.0.0, requests 2.34.2, pytz 2026.6.
 ### Development runs (1 trial per task, not the final evidence)
 
 These single-trial runs were used to check that the tasks are fair and hard
-enough. They are kept in `results/` for transparency.
+enough. They are kept in `results/` for transparency. They were made on an
+earlier version of the dataset (before the expert-tier scenarios were added on
+31 October), so their exact numbers differ from the current answer keys.
 
 Easy tier (T01 to T04, T07): [TO FILL: easy-tier runs on the final models.]
 
@@ -220,8 +227,8 @@ Include at least one task where a model came close.]
 ## Cost and runtime
 
 - Grader validation: under a minute, free.
-- Each prompt is about 13,500 characters: about 3,400 to 5,900 input tokens
-  depending on the model's tokenizer (Claude Sonnet 5.5 counted 5,867).
+- Each prompt is about 15,000 to 16,000 characters: roughly 4,000 to 6,500
+  input tokens depending on the model's tokenizer.
 - Claude Sonnet 5.5, hard tier, 1 trial: about 29,000 input and 18,000 output
   tokens in total (token counts in each transcript).
 - Model runs for the final table: [fill in from summary.json].

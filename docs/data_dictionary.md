@@ -4,7 +4,8 @@ Inyenyeri Telecom is a (fictional) mobile operator in Rwanda with 2G, 3G and
 4G radio sites. Every morning the NOC produces one **daily operations report**
 from raw exports of the network management system: voice KPIs, cell
 availability, data traffic, worst cells, site outages with root cause,
-network availability, trouble tickets, battery backup and generator usage. The exports below are loaded into DuckDB. All data is
+network availability, trouble tickets, battery backup, generator usage,
+major incidents and power exposure. The exports below are loaded into DuckDB. All data is
 synthetic.
 
 ## Global conventions
@@ -162,6 +163,34 @@ consequences of which others.
   within that interval during which a `GENERATOR RUNNING` instance of the same
   site was active (the generator was carrying the site, not the batteries).
   The interval is not cut at the report day boundaries.
+
+## Major incidents
+
+- **M1. Concurrent outages.** For a district, the number of its sites in an
+  outage at time t counts the merged outages (L3) of its sites that cover t.
+  An outage covers the half-open interval [start, end): it covers its start
+  and not its end. An outage with no clear covers every time after its start.
+- **M2. Simultaneous changes.** When several outages of a district start or
+  end at the same timestamp, they are all applied together before the count is
+  evaluated: a site recovering at t and another going down at t leave the
+  count unchanged.
+- **M3. Major incident.** A major incident of a district is a maximal period
+  during which its count is at least 3. It starts at the timestamp where the
+  count reaches 3 or more and ends at the first later timestamp where the count
+  falls below 3 (no end if it never does). It belongs to the report day when
+  its start is inside the report day interval.
+
+## Power exposure
+
+- **E1. Power alarm minutes.** The minutes of the report day during which at
+  least one `MAINS FAILURE`, `BATTERY LOW VOLTAGE` or `RECTIFIER FAULT` instance
+  (L2) of the site is active. Overlapping alarms count once.
+- **E2. Unprotected minutes.** The minutes of the report day during which a
+  `MAINS FAILURE` instance of the site is active and no `GENERATOR RUNNING`
+  instance of the same site is active.
+- **E3.** For E1 and E2 an instance is active from its raise (included) to its
+  clear (excluded); an instance with no clear stays active after the end of
+  the report day. Only time inside the report day interval counts.
 
 ## Table `genset_readings`
 

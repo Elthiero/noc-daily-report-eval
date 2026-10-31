@@ -1,0 +1,64 @@
+{
+  "id": "T11_site_daily_report",
+  "title": "Full site daily report (all rules together)",
+  "difficulty": "expert",
+  "rules_tested": [
+    "G2",
+    "P1",
+    "P2",
+    "P3",
+    "P4",
+    "P5",
+    "K5",
+    "L1",
+    "L2",
+    "L3",
+    "L4",
+    "L5",
+    "N1",
+    "W1",
+    "W2",
+    "W3",
+    "R1"
+  ],
+  "columns": [
+    {
+      "name": "site_id",
+      "kind": "string",
+      "key": true
+    },
+    {
+      "name": "outage_minutes",
+      "kind": "number",
+      "tol": 0.01
+    },
+    {
+      "name": "network_availability_pct",
+      "kind": "number",
+      "tol": 0.001
+    },
+    {
+      "name": "tickets",
+      "kind": "number",
+      "tol": 0
+    },
+    {
+      "name": "data_gb",
+      "kind": "number",
+      "tol": 0.001
+    },
+    {
+      "name": "generator_run_hours",
+      "kind": "number",
+      "tol": 0.01
+    },
+    {
+      "name": "worst_root_cause",
+      "kind": "string"
+    },
+    {
+      "name": "status",
+      "kind": "string"
+    }
+  ]
+}
