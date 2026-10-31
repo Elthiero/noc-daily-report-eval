@@ -2,9 +2,9 @@
 
 Trials per task requested: 1. Temperature: provider default. Max output tokens: 16000. Repair attempts after a query fails to run: 2. API errors are excluded from scores.
 
-| Model | Graded trials | Pass rate | First-try pass rate | pass@k (tasks) | pass^k (tasks) | Mean partial credit | Cost (USD) | Adaption credits | API errors |
-|---|---|---|---|---|---|---|---|---|---|
-| poolside/laguna-s-2.1:free | 4 | 25% | 0% | 25% | 25% | 0.46 | 0.00 | 0.000 | 1 |
+| Model | Graded trials | Pass rate | First-try pass rate | pass@k (tasks) | pass^k (tasks) | Mean partial credit | Cost (USD) | API errors |
+|---|---|---|---|---|---|---|---|---|
+| poolside/laguna-s-2.1:free | 4 | 25% | 0% | 25% | 25% | 0.46 | 0.00 | 1 |
 
 ## Per task (passes / graded trials, mean partial credit)
 

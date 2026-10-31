@@ -15,7 +15,6 @@
         "pass_hat_k": 1.0,
         "mean_score": 1.0,
         "cost_usd": 0.2656,
-        "adaption_credits": 0,
         "api_errors": 0
       },
       "per_task": {

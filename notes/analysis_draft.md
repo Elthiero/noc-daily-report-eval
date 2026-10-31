@@ -53,9 +53,9 @@ Questions for Thierry:
 
 ## Still to analyse
 
-- T08 network availability: Qwen 3.5 (0.00) and Nemotron (0.00). Need the
-  transcripts to see which rule was missed (missing files during an outage vs
+- T08 network availability: Nemotron (0.00). Need the transcript to see which
+  rule was missed (missing files during an outage vs
   during NE DISCONNECTED, or the uncleared outage).
 - T05 site outages: Nemotron (0.00).
 - T10 Laguna (0.83): returned 6 rows instead of 5? Check which extra row.
-- GLM-5.2 and DeepSeek V4 Flash on the hard tier (rerun with streaming).
+- Open models (Qwen, GLM, DeepSeek) through OpenRouter, if we want them in the final table.

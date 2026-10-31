@@ -2,9 +2,9 @@
 
 Trials per task requested: 1. Temperature: provider default. Max output tokens: 16000. Repair attempts after a query fails to run: 2. API errors are excluded from scores.
 
-| Model | Graded trials | Pass rate | First-try pass rate | pass@k (tasks) | pass^k (tasks) | Mean partial credit | Cost (USD) | Adaption credits | API errors |
-|---|---|---|---|---|---|---|---|---|---|
-| anthropic:claude-sonnet-5-5 | 5 | 80% | 80% | 80% | 80% | 0.92 | 0.02 | 0.000 | 0 |
+| Model | Graded trials | Pass rate | First-try pass rate | pass@k (tasks) | pass^k (tasks) | Mean partial credit | Cost (USD) | API errors |
+|---|---|---|---|---|---|---|---|---|
+| anthropic:claude-sonnet-5-5 | 5 | 80% | 80% | 80% | 80% | 0.92 | 0.02 | 0 |
 
 ## Per task (passes / graded trials, mean partial credit)
 
