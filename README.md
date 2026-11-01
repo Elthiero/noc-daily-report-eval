@@ -307,5 +307,6 @@ run_eval.py                    harness (API runs)
 grade_manual.py                grades answers copied from chat apps
 list_models.py                 lists usable model ids (OpenRouter, OpenAI, Anthropic, Gemini)
 inspect_run.py                 shows why trials failed, from saved transcripts
+make_report.py                 HTML report comparing models: leaderboard, task grid, every trial
 results/                       run outputs and transcripts
 ```
