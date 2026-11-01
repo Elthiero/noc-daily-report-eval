@@ -101,6 +101,10 @@ class ChatClient:
                 latency = time.time() - t0
                 if r.status_code == 429:
                     info = rate_limit_info(r)
+                    if info["billing"]:
+                        # out of credit or over a spending cap (Gemini project spend cap,
+                        # OpenAI insufficient_quota): waiting cannot help
+                        raise RuntimeError(f"spending limit reached: {info['summary']}")
                     if info["daily"]:
                         # daily quota (OpenRouter free models: 50 requests/day; Gemini API
                         # "PerDay" quotas): retrying now cannot help. Fail fast so the run
@@ -152,6 +156,10 @@ def rate_limit_info(r):
     text = r.text or ""
     low = text.lower()
     daily = any(w in low for w in ("per-day", "per day", "perday", "requests_per_day", "daily"))
+    billing = any(w in low for w in ("spending cap", "spend cap", "insufficient_quota", "credit balance",
+                                     "out of credits", "payment required"))
+    m = re.search(r'"message"\s*:\s*"([^"]+)"', text)
+    message = m.group(1).strip() if m else ""
     wait = None
     m = re.search(r'"retryDelay"\s*:\s*"([\d.]+)s"', text) or re.search(r"retry in ([\d.]+)\s*s", low)
     if m:
@@ -162,8 +170,10 @@ def rate_limit_info(r):
     limits += re.findall(r'"quotaId"\s*:\s*"([^"]+)"', text)
     if limits:
         summary = "limit: " + "; ".join(dict.fromkeys(s.strip() for s in limits))
+    elif message:
+        summary = " ".join(message.split())[:300]
     else:
         summary = " ".join(text.split())[:300]
     if wait:
         summary += f" (provider asks to wait {wait:.0f}s)"
-    return {"daily": daily, "wait_s": wait, "summary": summary}
+    return {"daily": daily, "billing": billing, "wait_s": wait, "summary": summary}

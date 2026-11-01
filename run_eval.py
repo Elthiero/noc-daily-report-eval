@@ -374,10 +374,12 @@ def main():
             out_jsonl.flush()
             mark = "API ERROR" if rec["api_error"] else ("PASS" if rec["passed"] else "fail")
             err = rec["api_error"] or rec["grade"].get("error")
-            if "daily request limit" in str(rec["api_error"] or "") and m not in daily_hit:
+            api_err = str(rec["api_error"] or "")
+            if ("daily request limit" in api_err or "spending limit" in api_err) and m not in daily_hit:
                 daily_hit.add(m)
-                print(f"  DAILY LIMIT reached for {m}: skipping its remaining trials. "
-                      f"Run the same command with --resume after the limit resets.")
+                what = "SPENDING LIMIT" if "spending limit" in api_err else "DAILY LIMIT"
+                print(f"  {what} reached for {m}: skipping its remaining trials. "
+                      f"Fix it (or wait for the reset), then run the same command with --resume.")
             print(f"  {m:36s} {t['id']:26s} trial {n}: {mark:9s} score {rec['score']:.2f}"
                   f"  spent ${spent['usd']:.3f}{'  ' + err[:70] if err else ''}")
 
