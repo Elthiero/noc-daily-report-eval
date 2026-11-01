@@ -48,9 +48,10 @@ report day when its start does.
   the network elements write `ne_period_start` in UTC; in mode `LOCAL` they
   write it in Kigali local time. The mode that applies to a file is the one
   valid when the file was collected.
-- **P2. Re-collection.** The management system sometimes collects the file of
-  a cell and period again; the most recently collected file of a cell and
-  period replaces the earlier ones.
+- **P2. Re-collection.** The management system sometimes collects a file
+  again. Two files of a cell report the same period when they cover the same
+  15 minutes of real time; of those, the most recently collected one replaces
+  the others.
 - **P3. Missing files.** A period has no file when the collection failed, when
   the network element was disconnected from the management system, or when
   the whole site was down and could not produce files.

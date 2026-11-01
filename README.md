@@ -134,7 +134,7 @@ task:
    formatting;
 4. four equivalent answers typed differently also pass: lower-case text,
    timestamps with time zone, dates as text, DECIMAL numbers;
-5. four deliberately wrong solutions per task (52 in total, in
+5. four or more deliberately wrong solutions per task (53 in total, in
    `tasks/<id>/wrong/`), each encoding one realistic mistake, all **run
    without error** and fail on their logic (a crash would prove nothing);
 6. the sandbox blocks file access, multiple statements, DDL and settings
@@ -190,6 +190,10 @@ python grade_manual.py
 Chat apps add their own hidden instructions and can change without notice, so
 these results are reported separately from API runs and are less
 reproducible. The saved answers are included as transcripts.
+
+Every summary records an **eval fingerprint**, a short hash of the data, the
+data guide, the task requests and the answer keys. Only runs with the same
+fingerprint are compared in the results tables.
 
 Each run writes `results/<run_id>/` with the exact prompts, one transcript per
 trial (`transcripts/<model>/<task>/trial_<n>.json`), `results.jsonl`,
@@ -302,5 +306,6 @@ validate_graders.py            grader validation
 run_eval.py                    harness (API runs)
 grade_manual.py                grades answers copied from chat apps
 list_models.py                 lists usable model ids (OpenRouter, OpenAI, Anthropic, Gemini)
+inspect_run.py                 shows why trials failed, from saved transcripts
 results/                       run outputs and transcripts
 ```

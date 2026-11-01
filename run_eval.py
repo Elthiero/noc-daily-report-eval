@@ -183,6 +183,20 @@ def for_terminal(markdown):
 GUIDES = {"definitions": "data_dictionary.md", "with_warnings": "data_dictionary_with_warnings.md"}
 
 
+def fingerprint(guide):
+    """Short hash of everything a model is evaluated on (data, guide, task
+    requests and answer keys). Two runs with the same fingerprint are comparable."""
+    import hashlib
+    h = hashlib.sha256()
+    files = sorted((ROOT / "data" / "generated").glob("*.csv")) + [ROOT / "docs" / GUIDES[guide]]
+    files += sorted((ROOT / "tasks").glob("*/instruction.md")) + sorted((ROOT / "tasks").glob("*/reference.sql"))
+    files += sorted((ROOT / "tasks").glob("*/task.json"))
+    for f in files:
+        h.update(f.relative_to(ROOT).as_posix().encode())
+        h.update(f.read_bytes())
+    return h.hexdigest()[:12]
+
+
 def summarise(records, tasks, models, args, run_dir):
     graded = [r for r in records if not r["api_error"]]
     by = defaultdict(list)
@@ -190,11 +204,13 @@ def summarise(records, tasks, models, args, run_dir):
         by[(r["model"], r["task"])].append(r)
     summary = {"run_id": run_dir.name, "trials_per_task": args.trials,
                "guide": getattr(args, "guide", "definitions"),
+               "fingerprint": fingerprint(getattr(args, "guide", "definitions")),
                "repair_attempts": getattr(args, "repair_attempts", 0),
                "temperature": args.temperature, "max_tokens": args.max_tokens,
                "duckdb_version": duckdb.__version__, "models": {}}
     lines = [f"# Results: run `{run_dir.name}`", "",
              f"Data guide: {getattr(args, 'guide', 'definitions')}. "
+             f"Eval fingerprint: {fingerprint(getattr(args, 'guide', 'definitions'))}. "
              f"Trials per task requested: {args.trials}. Temperature: "
              f"{args.temperature if args.temperature is not None else 'provider default'}. "
              f"Max output tokens: {args.max_tokens}. Repair attempts after a query fails to run: "

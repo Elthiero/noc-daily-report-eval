@@ -116,3 +116,32 @@ Honest caveats for the README:
   DuckDB, and the models were free to use any pattern.
 - With the old guide (pitfalls listed) both models passed these tasks in one
   trial; one trial is not enough to claim the guide caused the difference.
+
+## Free-model runs (1 Nov evening), and one wording fix
+
+Runs `final_gemma` (Gemma 4 31B, Gemini API) and `final_nemotron_free`
+(Nemotron 3 Ultra, OpenRouter free), 10 tasks x 3 trials, guide before the P2
+fix below. These runs are now pilots, not final.
+
+### Fair, systematic: duplicate RAISE (Nemotron, T05 and T13, 3 of 3 trials)
+- S002 (T05): the network re-sent SITE DOWN RAISE at 05:00 while the site was
+  already down. Nemotron opened a second outage with no end: 2 outages and
+  1115 minutes instead of 1 outage and 95 minutes.
+- S005 (T13): same with a re-sent MAINS FAILURE RAISE at 03:15: 1190 power
+  alarm minutes instead of 455.
+- The guide is clear (an instance starts at the RAISE that made the alarm
+  active), and any NOC engineer knows duplicate alarms. The old guide warned
+  about it; without the warning, Nemotron falls into it every time.
+
+### Not fair, fixed: P2 "file of a cell and period" (T01, both models)
+- Gemma and Nemotron both removed re-collected files by the raw
+  `ne_period_start` stamp, before converting LOCAL stamps to real time. A
+  Kigali-stamped file and a UTC-stamped file with the same stamp report
+  different real periods, so one was wrongly discarded (score 0.875, the same
+  two rows in every failed trial).
+- Two models reading the sentence the same unintended way means the wording
+  was ambiguous. P2 now says two files report the same period "when they cover
+  the same 15 minutes of real time". The mistake was added as
+  `tasks/T01_voice_kpis/wrong/w5_dedup_before_clock_conversion.sql`.
+- This is good material for the README "expert review" section: it shows the
+  failures were checked, and one was traced to our own wording and fixed.
