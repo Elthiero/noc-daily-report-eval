@@ -349,10 +349,14 @@ def main():
     spent = {"usd": 0.0}
     out_jsonl = open(run_dir / "results.jsonl", "a")
 
+    daily_hit = set()
+
     def job(m, t, n):
         if args.budget_usd is not None and spent["usd"] >= args.budget_usd:
             print(f"  budget reached, skipping {m} {t['id']} trial {n}")
             return
+        if m in daily_hit:
+            return  # daily limit reached for this model: --resume runs it after the reset
         rec = run_trial(client, m, t, prompts[t["id"]], n, args)
         path = run_dir / "transcripts" / safe(m) / t["id"]
         path.mkdir(parents=True, exist_ok=True)
@@ -369,7 +373,11 @@ def main():
             out_jsonl.write(json.dumps(slim, default=str) + "\n")
             out_jsonl.flush()
             mark = "API ERROR" if rec["api_error"] else ("PASS" if rec["passed"] else "fail")
-            err = rec["grade"].get("error")
+            err = rec["api_error"] or rec["grade"].get("error")
+            if "daily request limit" in str(rec["api_error"] or "") and m not in daily_hit:
+                daily_hit.add(m)
+                print(f"  DAILY LIMIT reached for {m}: skipping its remaining trials. "
+                      f"Run the same command with --resume after the limit resets.")
             print(f"  {m:36s} {t['id']:26s} trial {n}: {mark:9s} score {rec['score']:.2f}"
                   f"  spent ${spent['usd']:.3f}{'  ' + err[:70] if err else ''}")
 
