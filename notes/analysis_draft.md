@@ -51,7 +51,7 @@ Possible hot take (rewrite in your own words):
   the missing habit of checking whether a result is physically possible.
 
 Questions for Thierry:
-- At ZTE, how would a battery backup of 0 minutes have been noticed? Who would
+- In real NOC work, how would a battery backup of 0 minutes have been noticed? Who would
   act on it?
 - Did grid-only sites and generator sites get reported differently?
 
@@ -152,11 +152,12 @@ Runs: `final_gpt55` (3 trials, done), `final_claude_sonnet55` (1 trial),
 `final_gemini31pro` (trials 1 and 2 done, trial 3 blocked by a Gemini rate
 limit), `final_gemma` (blocked by a rate limit after 4 graded trials).
 
-12 failed trials from the three frontier models. Every one was read from
-`failures.txt` (inspect_run.py --sql). Two SQL patterns explain 11 of them;
-in all 12 the NOC rules were understood correctly.
+11 failed trials from the three frontier models (GPT-5.5 6, Claude 2,
+Gemini 3). Every one was read from `failures.txt` (inspect_run.py --sql). Two
+SQL patterns explain all 11 (Gemini T11 trial 2 has both); in all 11 the NOC
+rules were understood correctly.
 
-### Pattern A: "no matching row" read as "the whole interval" (9 of 12)
+### Pattern A: "no matching row" read as "the whole interval" (9 of 11)
 A LEFT JOIN finds no outage (or no generator run), the columns are NULL, and
 DuckDB's GREATEST/LEAST ignore the NULL, so the overlap becomes the full
 interval instead of 0.
@@ -173,7 +174,7 @@ interval instead of 0.
 - Note GPT-5.5 trial 3 of T08 avoided it (`CASE WHEN o.site_id IS NULL THEN 0`):
   the model knows the fix but does not apply it consistently.
 
-### Pattern B: window function after WHERE (3 of 12)
+### Pattern B: window function after WHERE (3 of 11)
 `LEAD(event_ts_utc) ... FROM ... WHERE event_type = 'RAISE'`: the CLEAR rows are
 filtered out before LEAD runs, so each alarm instance ends at the next RAISE
 instead of its CLEAR.
@@ -196,7 +197,7 @@ mistake, not a NOC one. The prompt names DuckDB, so it is fair.
   sources (counters with alarms, mains with generator).
 - The failing step is never a NOC rule. It is handling ABSENT data: a period
   with no outage, a site with no generator, an alarm whose CLEAR was filtered
-  away. In a real NOC this is exactly the "missing data" problem from ZTE.
+  away. In a real NOC this is exactly the "missing data" problem of real NOC work.
 - Sanity checks a shift lead would make (availability below the counter-only
   value; 0 minutes of battery at a site that stayed up 4.5 hours without grid)
   would have caught every pattern A failure.

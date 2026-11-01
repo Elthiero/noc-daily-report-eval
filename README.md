@@ -1,6 +1,6 @@
 # Green Dashboard, Wrong Network: a NOC Daily Report Eval
 
-**Author:** Thierry Donambi (Elthiero), former NOC Technician L1 (ZTE, Rwanda)
+**Author:** Thierry Donambi (Elthiero), former NOC Technician L1 (Rwanda)
 **Event:** micro1 Eval Hackathon, October to November 2026
 
 ## What it tests
@@ -27,9 +27,12 @@ wrong day, counts a re-collected counter file twice, blames transmission for a
 power failure, or loses an outage that crossed midnight sends people and money
 to the wrong place. AI is increasingly used to write exactly these queries.
 
-[YOUR EXPERIENCE: two or three sentences, in your own words, about producing
-the daily report at the NOC, and a real case where missing, wrong or
-unsynchronized data caused trouble.]
+I spent six months as a NOC L1 technician in Rwanda, building the daily KPI
+report in Excel every morning from the network management system. Three problems came back again and again: missing counter periods,
+network elements with their clock in the wrong time zone, and KPIs that
+disagreed with the alarms. When a wrong number slipped through, managers got a
+wrong picture of the network, a field team could go to the wrong site, and the
+report had to be corrected and re-sent.
 
 ## How the eval works
 
@@ -78,12 +81,17 @@ way the real report does. T11 to T13 (expert tier) are what a NOC shift lead
 actually needs: the whole site summary in one query, major incident
 escalation, and power exposure, where every rule interacts with the others.
 
+The final runs use 10 tasks: T01 and T05 to T13. T02 to T04 are kept in the
+repository as warm-up tasks; they were passed easily in the early pilot runs,
+so they add cost without telling models apart (run them with
+`--tasks T02 T03 T04`).
+
 | Task | Report section | Why it is hard |
 |---|---|---|
 | T01 voice_kpis | CSSR and call drop rate by district and technology | Five network elements stamped counters in Kigali time until their clock was fixed mid-morning; the clock mode must be read at collection time. Truncated counter files were re-collected. KPIs must be computed from summed counters, not averaged percentages. |
-| T02 cell_availability | Counter availability per cell | Missing counter files must be excluded, neither counted as downtime nor as uptime, while re-collected files must not be counted twice. |
-| T03 data_traffic | Data volume in GB by district and technology | Same synchronization and duplicate traps, on traffic totals. |
-| T04 worst_cells | Top 10 cells by drop rate | Minimum traffic threshold (low-traffic cells with very high rates must be excluded), exact ranking on summed counters, and the traps above. |
+| T02 cell_availability (warm-up, not in final runs) | Counter availability per cell | Missing counter files must be excluded, neither counted as downtime nor as uptime, while re-collected files must not be counted twice. |
+| T03 data_traffic (warm-up, not in final runs) | Data volume in GB by district and technology | Same synchronization and duplicate traps, on traffic totals. |
+| T04 worst_cells (warm-up, not in final runs) | Top 10 cells by drop rate | Minimum traffic threshold (low-traffic cells with very high rates must be excluded), exact ranking on summed counters, and the traps above. |
 | T05 site_outages | Outage count and minutes per site | Alarm messages arrive out of order; duplicate raises, orphan clears, flaps under 5 minutes to merge, an outage crossing local midnight and one never cleared. |
 | T06 outage_root_cause | Power, transmission or equipment per outage | Only alarms active at the outage start count, power has priority over a link that went down because the site lost power, and an earlier, already cleared mains failure must not be blamed. |
 | T07 generator_run_hours | Generator run hours per site | Cumulative meters reset to 0 after a replacement, missing and duplicated readings, and a generator running across local midnight. |
@@ -94,8 +102,33 @@ escalation, and power exposure, where every rule interacts with the others.
 | T12 major_incidents | Districts with 3 or more sites down at the same time | A fiber cut takes down a district; one site flaps for 2 minutes (must not split the incident), a fourth site goes down at the exact second another recovers (must not split it or inflate the peak), and in another district a site that was never cleared joins a regional power cut around local midnight. A similar cluster just after local midnight belongs to the next day. |
 | T13 power_exposure | Minutes with a power alarm, and minutes on mains failure without a generator | Mains failure and battery low overlap and must be counted once (a union of intervals, not a sum); grid-only sites have no generator rows at all; alarms start the evening before and some are never cleared. |
 
-[YOUR REVIEW: for each task, add one sentence on why an analyst at a NOC would
-get it wrong, from your own experience.]
+**From the NOC floor.** Why a human analyst gets each task wrong, from my
+six months building this report in a NOC:
+
+- **T01:** the clock shift is invisible in the data itself; you only see it if
+  you know which elements run in the wrong time zone. Averaging cell
+  percentages instead of summing counters is the quick Excel habit.
+- **T05:** a site that comes back for two minutes, or an alarm the network sends
+  twice, easily becomes two outages in the count.
+- **T06:** when LINK DOWN shows up next to a power problem, it is easy to blame
+  transmission, to blame a mains failure that had already cleared, or simply to
+  take the first alarm in the list.
+- **T07:** I did not handle generator meters in my NOC work; this task follows the meter
+  rule (R1) in the data guide rather than my own experience.
+- **T08:** a site disconnected from the management system sends no counters but
+  still carries traffic; counting it as down is a common mistake.
+- **T09:** in the NOC each alarm is recorded with its details and escalated to
+  the team concerned (site engineer, core network and others). A ticket opened
+  for a consequence alarm sends another team after the same problem.
+- **T10:** forgetting the time the generator carried the site makes the batteries
+  look better than they are.
+- **T11:** showing 0 generator hours for a site with no generator, and reporting
+  the cause of the first outage instead of the longest one.
+- **T12:** when several sites of a district go down together, it is tempting to
+  give them all the same cause straight away without checking each site's
+  alarms.
+- **T13:** alarms that were never cleared get dropped, and a mains failure and a
+  battery low at the same time get added together instead of counted once.
 
 ## Grading
 
@@ -247,7 +280,20 @@ Include at least one task where a model came close.]
 
 ## Main failure mode and hot take
 
-[YOUR TAKEAWAY: the single most important pattern you saw.]
+**The models know the NOC rules. They fail on missing data, and they never
+check their own numbers.** In all 11 failed trials of GPT-5.5, Claude Sonnet 5.5
+and Gemini 3.1 Pro, the definitions were read correctly. What went wrong was
+data that is not there. A period with no outage, or a site with no generator,
+became "down the whole time": the three labs returned the same wrong
+availability for Gasabo, 96.532% instead of 97.968%. Or an alarm ended at the
+wrong message. At the NOC I caught this kind of error with four simple checks:
+compare with the alarms, compare with yesterday, check that the 5-minute,
+hourly and daily data agree, and ask whether the number is possible for a site
+I know. Most of these answers would have failed at least one of them: 0 minutes
+of battery at a site that stayed up 4 hours 35 minutes without grid, or a site
+"down 1440 minutes" for the whole day while it carried traffic. An AI that
+writes report queries needs to run these checks too, not only write SQL that
+runs.
 
 ## Cost and runtime
 
@@ -261,8 +307,8 @@ Include at least one task where a model came close.]
 ## Provenance
 
 - All data is synthetic, generated by `data/generate.py` (seed 20261027).
-  Inyenyeri Telecom is fictional. No data from ZTE, any operator or any client
-  was used.
+  Inyenyeri Telecom is fictional. No data from any vendor, operator or client
+  was used, and no internal tool or process of a past employer is described.
 - KPI definitions follow common operator practice (summed counters, ratio
   computed once) and are stated in the data guide, so models are graded on
   applying them, not on remembering them.
@@ -277,9 +323,18 @@ AI tools (Claude) helped draft the data generator, harness, grader, data guide
 and first versions of the reference and wrong solutions, based on the author's
 description of NOC work (daily report, alarms, KPIs, power and transmission
 monitoring, and recurring problems of missing, wrong and unsynchronized data).
-[YOUR REVIEW NOTE: describe how you reviewed each task, reference answer and
-rule, and what you changed.] The failure analysis was written by the author
-from the run transcripts.
+My part: I chose the domain (NOC daily reporting, my real expertise, instead
+of the mobile money prototype), described the daily report, the alarms, the
+KPIs and the recurring data problems the tasks are built on, picked the traps
+(missing, wrong and unsynchronized data), and decided that the guide should
+give definitions only, without warnings, so the eval tests understanding rather
+than following hints. The answer keys were checked mechanically, not by hand:
+every reference SQL must agree with an independent Python implementation, and
+53 deliberately wrong solutions must be rejected (see Grading). The sections on
+my experience, the per-task notes and the hot take were written from my
+answers to Claude's questions; Claude turned them into English prose and I
+edited them. Claude drafted the failure analysis from the saved
+transcripts; the author checked it against the transcripts and edited it.
 
 The validation process caught a mistake in an AI-drafted reference solution:
 the first draft of the T10 answer key used `GREATEST`/`LEAST` on a `LEFT JOIN`
