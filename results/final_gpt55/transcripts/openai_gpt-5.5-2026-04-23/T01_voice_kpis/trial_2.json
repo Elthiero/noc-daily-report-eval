@@ -1,0 +1,83 @@
+{
+  "model": "openai:gpt-5.5-2026-04-23",
+  "task": "T01_voice_kpis",
+  "trial": 2,
+  "passed": true,
+  "score": 1.0,
+  "attempts_used": 1,
+  "first_attempt_passed": true,
+  "truncated_attempts": 0,
+  "grade": {
+    "passed": true,
+    "score": 1.0,
+    "matched": 16,
+    "expected_rows": 16,
+    "returned_rows": 16,
+    "problems": []
+  },
+  "extracted_sql": "WITH normalized_files AS (\n    SELECT\n        s.district,\n        c.technology,\n        p.cell_id,\n        CASE\n            WHEN n.clock_mode = 'LOCAL' THEN p.ne_period_start - INTERVAL '2 hours'\n            ELSE p.ne_period_start\n        END AS period_start_utc,\n        p.collected_at_utc,\n        p.call_attempts,\n        p.call_setup_success,\n        p.call_drops\n    FROM pm_cell_15min p\n    JOIN cells c\n        ON c.cell_id = p.cell_id\n    JOIN sites s\n        ON s.site_id = c.site_id\n    JOIN ne_clock_config n\n        ON n.site_id = c.site_id\n       AND p.collected_at_utc >= n.valid_from_utc\n       AND (n.valid_to_utc IS NULL OR p.collected_at_utc < n.valid_to_utc)\n    WHERE c.technology IN ('2G', '3G')\n),\nreport_day_files AS (\n    SELECT *\n    FROM normalized_files\n    WHERE period_start_utc >= TIMESTAMP '2026-10-26 22:00:00'\n      AND period_start_utc <  TIMESTAMP '2026-10-27 22:00:00'\n),\ndeduped_files AS (\n    SELECT *\n    FROM report_day_files\n    QUALIFY ROW_NUMBER() OVER (\n        PARTITION BY cell_id, period_start_utc\n        ORDER BY collected_at_utc DESC\n    ) = 1\n)\nSELECT\n    district,\n    technology,\n    ROUND(\n        CASE\n            WHEN SUM(call_attempts) > 0\n            THEN 100.0 * SUM(call_setup_success) / SUM(call_attempts)\n        END,\n        2\n    ) AS cssr_pct,\n    ROUND(\n        CASE\n            WHEN SUM(call_setup_success) > 0\n            THEN 100.0 * SUM(call_drops) / SUM(call_setup_success)\n        END,\n        2\n    ) AS cdr_pct\nFROM deduped_files\nGROUP BY\n    district,\n    technology",
+  "response": {
+    "content": "```sql\nWITH normalized_files AS (\n    SELECT\n        s.district,\n        c.technology,\n        p.cell_id,\n        CASE\n            WHEN n.clock_mode = 'LOCAL' THEN p.ne_period_start - INTERVAL '2 hours'\n            ELSE p.ne_period_start\n        END AS period_start_utc,\n        p.collected_at_utc,\n        p.call_attempts,\n        p.call_setup_success,\n        p.call_drops\n    FROM pm_cell_15min p\n    JOIN cells c\n        ON c.cell_id = p.cell_id\n    JOIN sites s\n        ON s.site_id = c.site_id\n    JOIN ne_clock_config n\n        ON n.site_id = c.site_id\n       AND p.collected_at_utc >= n.valid_from_utc\n       AND (n.valid_to_utc IS NULL OR p.collected_at_utc < n.valid_to_utc)\n    WHERE c.technology IN ('2G', '3G')\n),\nreport_day_files AS (\n    SELECT *\n    FROM normalized_files\n    WHERE period_start_utc >= TIMESTAMP '2026-10-26 22:00:00'\n      AND period_start_utc <  TIMESTAMP '2026-10-27 22:00:00'\n),\ndeduped_files AS (\n    SELECT *\n    FROM report_day_files\n    QUALIFY ROW_NUMBER() OVER (\n        PARTITION BY cell_id, period_start_utc\n        ORDER BY collected_at_utc DESC\n    ) = 1\n)\nSELECT\n    district,\n    technology,\n    ROUND(\n        CASE\n            WHEN SUM(call_attempts) > 0\n            THEN 100.0 * SUM(call_setup_success) / SUM(call_attempts)\n        END,\n        2\n    ) AS cssr_pct,\n    ROUND(\n        CASE\n            WHEN SUM(call_setup_success) > 0\n            THEN 100.0 * SUM(call_drops) / SUM(call_setup_success)\n        END,\n        2\n    ) AS cdr_pct\nFROM deduped_files\nGROUP BY\n    district,\n    technology\n```",
+    "reasoning": null,
+    "finish_reason": "stop",
+    "model_reported": "gpt-5.5-2026-04-23",
+    "usage": {
+      "prompt_tokens": 3562,
+      "completion_tokens": 956,
+      "total_tokens": 4518,
+      "prompt_tokens_details": {
+        "cached_tokens": 3456,
+        "audio_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 512,
+        "audio_tokens": 0,
+        "accepted_prediction_tokens": 0,
+        "rejected_prediction_tokens": 0
+      }
+    },
+    "cost_usd": 0.04649,
+    "latency_s": 13.02
+  },
+  "attempts": [
+    {
+      "attempt": 1,
+      "response": {
+        "content": "```sql\nWITH normalized_files AS (\n    SELECT\n        s.district,\n        c.technology,\n        p.cell_id,\n        CASE\n            WHEN n.clock_mode = 'LOCAL' THEN p.ne_period_start - INTERVAL '2 hours'\n            ELSE p.ne_period_start\n        END AS period_start_utc,\n        p.collected_at_utc,\n        p.call_attempts,\n        p.call_setup_success,\n        p.call_drops\n    FROM pm_cell_15min p\n    JOIN cells c\n        ON c.cell_id = p.cell_id\n    JOIN sites s\n        ON s.site_id = c.site_id\n    JOIN ne_clock_config n\n        ON n.site_id = c.site_id\n       AND p.collected_at_utc >= n.valid_from_utc\n       AND (n.valid_to_utc IS NULL OR p.collected_at_utc < n.valid_to_utc)\n    WHERE c.technology IN ('2G', '3G')\n),\nreport_day_files AS (\n    SELECT *\n    FROM normalized_files\n    WHERE period_start_utc >= TIMESTAMP '2026-10-26 22:00:00'\n      AND period_start_utc <  TIMESTAMP '2026-10-27 22:00:00'\n),\ndeduped_files AS (\n    SELECT *\n    FROM report_day_files\n    QUALIFY ROW_NUMBER() OVER (\n        PARTITION BY cell_id, period_start_utc\n        ORDER BY collected_at_utc DESC\n    ) = 1\n)\nSELECT\n    district,\n    technology,\n    ROUND(\n        CASE\n            WHEN SUM(call_attempts) > 0\n            THEN 100.0 * SUM(call_setup_success) / SUM(call_attempts)\n        END,\n        2\n    ) AS cssr_pct,\n    ROUND(\n        CASE\n            WHEN SUM(call_setup_success) > 0\n            THEN 100.0 * SUM(call_drops) / SUM(call_setup_success)\n        END,\n        2\n    ) AS cdr_pct\nFROM deduped_files\nGROUP BY\n    district,\n    technology\n```",
+        "reasoning": null,
+        "finish_reason": "stop",
+        "model_reported": "gpt-5.5-2026-04-23",
+        "usage": {
+          "prompt_tokens": 3562,
+          "completion_tokens": 956,
+          "total_tokens": 4518,
+          "prompt_tokens_details": {
+            "cached_tokens": 3456,
+            "audio_tokens": 0
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 512,
+            "audio_tokens": 0,
+            "accepted_prediction_tokens": 0,
+            "rejected_prediction_tokens": 0
+          }
+        },
+        "cost_usd": 0.04649,
+        "latency_s": 13.02
+      },
+      "extracted_sql": "WITH normalized_files AS (\n    SELECT\n        s.district,\n        c.technology,\n        p.cell_id,\n        CASE\n            WHEN n.clock_mode = 'LOCAL' THEN p.ne_period_start - INTERVAL '2 hours'\n            ELSE p.ne_period_start\n        END AS period_start_utc,\n        p.collected_at_utc,\n        p.call_attempts,\n        p.call_setup_success,\n        p.call_drops\n    FROM pm_cell_15min p\n    JOIN cells c\n        ON c.cell_id = p.cell_id\n    JOIN sites s\n        ON s.site_id = c.site_id\n    JOIN ne_clock_config n\n        ON n.site_id = c.site_id\n       AND p.collected_at_utc >= n.valid_from_utc\n       AND (n.valid_to_utc IS NULL OR p.collected_at_utc < n.valid_to_utc)\n    WHERE c.technology IN ('2G', '3G')\n),\nreport_day_files AS (\n    SELECT *\n    FROM normalized_files\n    WHERE period_start_utc >= TIMESTAMP '2026-10-26 22:00:00'\n      AND period_start_utc <  TIMESTAMP '2026-10-27 22:00:00'\n),\ndeduped_files AS (\n    SELECT *\n    FROM report_day_files\n    QUALIFY ROW_NUMBER() OVER (\n        PARTITION BY cell_id, period_start_utc\n        ORDER BY collected_at_utc DESC\n    ) = 1\n)\nSELECT\n    district,\n    technology,\n    ROUND(\n        CASE\n            WHEN SUM(call_attempts) > 0\n            THEN 100.0 * SUM(call_setup_success) / SUM(call_attempts)\n        END,\n        2\n    ) AS cssr_pct,\n    ROUND(\n        CASE\n            WHEN SUM(call_setup_success) > 0\n            THEN 100.0 * SUM(call_drops) / SUM(call_setup_success)\n        END,\n        2\n    ) AS cdr_pct\nFROM deduped_files\nGROUP BY\n    district,\n    technology",
+      "grade": {
+        "passed": true,
+        "score": 1.0,
+        "matched": 16,
+        "expected_rows": 16,
+        "returned_rows": 16,
+        "problems": []
+      },
+      "truncated": false
+    }
+  ],
+  "api_error": null,
+  "timestamp_utc": "2026-11-01T21:40:35+00:00",
+  "prompt_file": "prompts/T01_voice_kpis.txt"
+}

@@ -1,0 +1,63 @@
+{
+  "model": "anthropic:claude-sonnet-5-5",
+  "task": "T07_generator_run_hours",
+  "trial": 1,
+  "passed": true,
+  "score": 1.0,
+  "attempts_used": 1,
+  "first_attempt_passed": true,
+  "truncated_attempts": 0,
+  "grade": {
+    "passed": true,
+    "score": 1.0,
+    "matched": 18,
+    "expected_rows": 18,
+    "returned_rows": 18,
+    "problems": []
+  },
+  "extracted_sql": "WITH params AS (\n    SELECT TIMESTAMP '2026-10-26 22:00:00' AS d_start,\n           TIMESTAMP '2026-10-27 22:00:00' AS d_end\n),\nrd AS (\n    SELECT g.site_id, g.reading_ts_utc AS ts, MAX(g.run_hours_meter) AS val\n    FROM genset_readings g\n    GROUP BY g.site_id, g.reading_ts_utc\n),\nseg AS (\n    SELECT site_id,\n           LAG(ts) OVER (PARTITION BY site_id ORDER BY ts) AS prev_ts,\n           ts,\n           LAG(val) OVER (PARTITION BY site_id ORDER BY ts) AS prev_val,\n           val\n    FROM rd\n),\nseg_run AS (\n    SELECT s.site_id,\n           CASE WHEN s.val < s.prev_val THEN s.val ELSE s.val - s.prev_val END AS delta,\n           epoch(s.ts) - epoch(s.prev_ts) AS seg_secs,\n           GREATEST(0, epoch(LEAST(s.ts, p.d_end)) - epoch(GREATEST(s.prev_ts, p.d_start))) AS overlap_secs\n    FROM seg s CROSS JOIN params p\n    WHERE s.prev_ts IS NOT NULL\n),\nagg AS (\n    SELECT site_id, SUM(delta * overlap_secs / seg_secs) AS run_hours\n    FROM seg_run\n    WHERE seg_secs > 0\n    GROUP BY site_id\n)\nSELECT si.site_id,\n       ROUND(COALESCE(a.run_hours, 0), 2)::DOUBLE AS run_hours\nFROM sites si\nLEFT JOIN agg a ON a.site_id = si.site_id\nWHERE si.power_type = 'GRID_GEN';",
+  "response": {
+    "content": "The report day is Kigali 2026-10-27, which is 2026-10-26 22:00 to 2026-10-27 22:00 UTC (UTC+2, per G1 and G2).\n\n1. **Duplicates:** I collapse readings polled twice to one reading per site and timestamp.\n2. **Run time per interval:** For each pair of consecutive readings, the run time is `val - prev_val`. If `val < prev_val` the meter was replaced, so the run time is `val` (R1).\n3. **Missing readings:** Each interval's run time is spread evenly over the interval and I count only the part inside the report-day window. If the reading at a day boundary is missing, the interval containing that boundary is pro-rated, which is the best estimate of the meter value at the boundary.\n4. **Sites without data:** I left join from `GRID_GEN` sites and coalesce to 0, so every such site gets one row.\n\n```sql\nWITH params AS (\n    SELECT TIMESTAMP '2026-10-26 22:00:00' AS d_start,\n           TIMESTAMP '2026-10-27 22:00:00' AS d_end\n),\nrd AS (\n    SELECT g.site_id, g.reading_ts_utc AS ts, MAX(g.run_hours_meter) AS val\n    FROM genset_readings g\n    GROUP BY g.site_id, g.reading_ts_utc\n),\nseg AS (\n    SELECT site_id,\n           LAG(ts) OVER (PARTITION BY site_id ORDER BY ts) AS prev_ts,\n           ts,\n           LAG(val) OVER (PARTITION BY site_id ORDER BY ts) AS prev_val,\n           val\n    FROM rd\n),\nseg_run AS (\n    SELECT s.site_id,\n           CASE WHEN s.val < s.prev_val THEN s.val ELSE s.val - s.prev_val END AS delta,\n           epoch(s.ts) - epoch(s.prev_ts) AS seg_secs,\n           GREATEST(0, epoch(LEAST(s.ts, p.d_end)) - epoch(GREATEST(s.prev_ts, p.d_start))) AS overlap_secs\n    FROM seg s CROSS JOIN params p\n    WHERE s.prev_ts IS NOT NULL\n),\nagg AS (\n    SELECT site_id, SUM(delta * overlap_secs / seg_secs) AS run_hours\n    FROM seg_run\n    WHERE seg_secs > 0\n    GROUP BY site_id\n)\nSELECT si.site_id,\n       ROUND(COALESCE(a.run_hours, 0), 2)::DOUBLE AS run_hours\nFROM sites si\nLEFT JOIN agg a ON a.site_id = si.site_id\nWHERE si.power_type = 'GRID_GEN';\n```",
+    "reasoning": null,
+    "finish_reason": "stop",
+    "model_reported": "claude-sonnet-5-5",
+    "usage": {
+      "completion_tokens": 1698,
+      "prompt_tokens": 5282,
+      "total_tokens": 6980
+    },
+    "cost_usd": 0.027544,
+    "latency_s": 13.11
+  },
+  "attempts": [
+    {
+      "attempt": 1,
+      "response": {
+        "content": "The report day is Kigali 2026-10-27, which is 2026-10-26 22:00 to 2026-10-27 22:00 UTC (UTC+2, per G1 and G2).\n\n1. **Duplicates:** I collapse readings polled twice to one reading per site and timestamp.\n2. **Run time per interval:** For each pair of consecutive readings, the run time is `val - prev_val`. If `val < prev_val` the meter was replaced, so the run time is `val` (R1).\n3. **Missing readings:** Each interval's run time is spread evenly over the interval and I count only the part inside the report-day window. If the reading at a day boundary is missing, the interval containing that boundary is pro-rated, which is the best estimate of the meter value at the boundary.\n4. **Sites without data:** I left join from `GRID_GEN` sites and coalesce to 0, so every such site gets one row.\n\n```sql\nWITH params AS (\n    SELECT TIMESTAMP '2026-10-26 22:00:00' AS d_start,\n           TIMESTAMP '2026-10-27 22:00:00' AS d_end\n),\nrd AS (\n    SELECT g.site_id, g.reading_ts_utc AS ts, MAX(g.run_hours_meter) AS val\n    FROM genset_readings g\n    GROUP BY g.site_id, g.reading_ts_utc\n),\nseg AS (\n    SELECT site_id,\n           LAG(ts) OVER (PARTITION BY site_id ORDER BY ts) AS prev_ts,\n           ts,\n           LAG(val) OVER (PARTITION BY site_id ORDER BY ts) AS prev_val,\n           val\n    FROM rd\n),\nseg_run AS (\n    SELECT s.site_id,\n           CASE WHEN s.val < s.prev_val THEN s.val ELSE s.val - s.prev_val END AS delta,\n           epoch(s.ts) - epoch(s.prev_ts) AS seg_secs,\n           GREATEST(0, epoch(LEAST(s.ts, p.d_end)) - epoch(GREATEST(s.prev_ts, p.d_start))) AS overlap_secs\n    FROM seg s CROSS JOIN params p\n    WHERE s.prev_ts IS NOT NULL\n),\nagg AS (\n    SELECT site_id, SUM(delta * overlap_secs / seg_secs) AS run_hours\n    FROM seg_run\n    WHERE seg_secs > 0\n    GROUP BY site_id\n)\nSELECT si.site_id,\n       ROUND(COALESCE(a.run_hours, 0), 2)::DOUBLE AS run_hours\nFROM sites si\nLEFT JOIN agg a ON a.site_id = si.site_id\nWHERE si.power_type = 'GRID_GEN';\n```",
+        "reasoning": null,
+        "finish_reason": "stop",
+        "model_reported": "claude-sonnet-5-5",
+        "usage": {
+          "completion_tokens": 1698,
+          "prompt_tokens": 5282,
+          "total_tokens": 6980
+        },
+        "cost_usd": 0.027544,
+        "latency_s": 13.11
+      },
+      "extracted_sql": "WITH params AS (\n    SELECT TIMESTAMP '2026-10-26 22:00:00' AS d_start,\n           TIMESTAMP '2026-10-27 22:00:00' AS d_end\n),\nrd AS (\n    SELECT g.site_id, g.reading_ts_utc AS ts, MAX(g.run_hours_meter) AS val\n    FROM genset_readings g\n    GROUP BY g.site_id, g.reading_ts_utc\n),\nseg AS (\n    SELECT site_id,\n           LAG(ts) OVER (PARTITION BY site_id ORDER BY ts) AS prev_ts,\n           ts,\n           LAG(val) OVER (PARTITION BY site_id ORDER BY ts) AS prev_val,\n           val\n    FROM rd\n),\nseg_run AS (\n    SELECT s.site_id,\n           CASE WHEN s.val < s.prev_val THEN s.val ELSE s.val - s.prev_val END AS delta,\n           epoch(s.ts) - epoch(s.prev_ts) AS seg_secs,\n           GREATEST(0, epoch(LEAST(s.ts, p.d_end)) - epoch(GREATEST(s.prev_ts, p.d_start))) AS overlap_secs\n    FROM seg s CROSS JOIN params p\n    WHERE s.prev_ts IS NOT NULL\n),\nagg AS (\n    SELECT site_id, SUM(delta * overlap_secs / seg_secs) AS run_hours\n    FROM seg_run\n    WHERE seg_secs > 0\n    GROUP BY site_id\n)\nSELECT si.site_id,\n       ROUND(COALESCE(a.run_hours, 0), 2)::DOUBLE AS run_hours\nFROM sites si\nLEFT JOIN agg a ON a.site_id = si.site_id\nWHERE si.power_type = 'GRID_GEN';",
+      "grade": {
+        "passed": true,
+        "score": 1.0,
+        "matched": 18,
+        "expected_rows": 18,
+        "returned_rows": 18,
+        "problems": []
+      },
+      "truncated": false
+    }
+  ],
+  "api_error": null,
+  "timestamp_utc": "2026-11-01T20:57:05+00:00",
+  "prompt_file": "prompts/T07_generator_run_hours.txt"
+}

@@ -1,0 +1,83 @@
+{
+  "model": "openai:gpt-5.5-2026-04-23",
+  "task": "T09_trouble_tickets",
+  "trial": 3,
+  "passed": true,
+  "score": 1.0,
+  "attempts_used": 1,
+  "first_attempt_passed": true,
+  "truncated_attempts": 0,
+  "grade": {
+    "passed": true,
+    "score": 1.0,
+    "matched": 29,
+    "expected_rows": 29,
+    "returned_rows": 29,
+    "problems": []
+  },
+  "extracted_sql": "WITH ordered_events AS (\n    SELECT\n        site_id,\n        alarm_name,\n        event_type,\n        event_ts_utc,\n        received_at_utc,\n        event_id,\n        LAG(event_type) OVER (\n            PARTITION BY site_id, alarm_name\n            ORDER BY event_ts_utc, received_at_utc, event_id\n        ) AS prev_event_type\n    FROM alarm_events\n),\nstate_transitions AS (\n    SELECT\n        site_id,\n        alarm_name,\n        event_type,\n        event_ts_utc\n    FROM ordered_events\n    WHERE event_type <> COALESCE(prev_event_type, 'CLEAR')\n),\ntransitions_with_next AS (\n    SELECT\n        site_id,\n        alarm_name,\n        event_type,\n        event_ts_utc AS start_utc,\n        LEAD(event_ts_utc) OVER (\n            PARTITION BY site_id, alarm_name\n            ORDER BY event_ts_utc\n        ) AS next_ts_utc\n    FROM state_transitions\n),\nalarm_instances AS (\n    SELECT\n        site_id,\n        alarm_name,\n        start_utc,\n        next_ts_utc AS end_utc\n    FROM transitions_with_next\n    WHERE event_type = 'RAISE'\n),\nsite_down_instances AS (\n    SELECT\n        site_id,\n        start_utc,\n        end_utc,\n        LAG(end_utc) OVER (\n            PARTITION BY site_id\n            ORDER BY start_utc\n        ) AS prev_end_utc\n    FROM alarm_instances\n    WHERE alarm_name = 'SITE DOWN'\n),\nsite_down_outage_flags AS (\n    SELECT\n        site_id,\n        start_utc,\n        end_utc,\n        CASE\n            WHEN prev_end_utc IS NULL THEN 1\n            WHEN start_utc < prev_end_utc + INTERVAL '5 minutes' THEN 0\n            ELSE 1\n        END AS new_outage_flag\n    FROM site_down_instances\n),\nsite_down_outage_groups AS (\n    SELECT\n        site_id,\n        start_utc,\n        end_utc,\n        SUM(new_outage_flag) OVER (\n            PARTITION BY site_id\n            ORDER BY start_utc\n            ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW\n        ) AS outage_group\n    FROM site_down_outage_flags\n),\nsite_down_outages AS (\n    SELECT\n        site_id,\n        'SITE DOWN' AS alarm_name,\n        MIN(start_utc) AS start_utc,\n        CASE\n            WHEN BOOL_OR(end_utc IS NULL) THEN NULL\n            ELSE MAX(end_utc)\n        END AS end_utc\n    FROM site_down_outage_groups\n    GROUP BY site_id, outage_group\n),\nticket_objects AS (\n    SELECT\n        site_id,\n        alarm_name,\n        start_utc,\n        end_utc\n    FROM alarm_instances\n    WHERE alarm_name <> 'SITE DOWN'\n\n    UNION ALL\n\n    SELECT\n        site_id,\n        alarm_name,\n        start_utc,\n        end_utc\n    FROM site_down_outages\n)\nSELECT\n    o.site_id,\n    o.alarm_name,\n    o.start_utc AS raised_at_utc\nFROM ticket_objects o\nWHERE o.alarm_name <> 'GENERATOR RUNNING'\n  AND o.start_utc >= TIMESTAMP '2026-10-26 22:00:00'\n  AND o.start_utc <  TIMESTAMP '2026-10-27 22:00:00'\n  AND NOT EXISTS (\n      SELECT 1\n      FROM alarm_correlation ac\n      JOIN ticket_objects p\n        ON p.site_id = o.site_id\n       AND p.alarm_name = ac.parent_alarm\n       AND p.start_utc <= o.start_utc\n       AND (p.end_utc > o.start_utc OR p.end_utc IS NULL)\n      WHERE ac.child_alarm = o.alarm_name\n  )",
+  "response": {
+    "content": "```sql\nWITH ordered_events AS (\n    SELECT\n        site_id,\n        alarm_name,\n        event_type,\n        event_ts_utc,\n        received_at_utc,\n        event_id,\n        LAG(event_type) OVER (\n            PARTITION BY site_id, alarm_name\n            ORDER BY event_ts_utc, received_at_utc, event_id\n        ) AS prev_event_type\n    FROM alarm_events\n),\nstate_transitions AS (\n    SELECT\n        site_id,\n        alarm_name,\n        event_type,\n        event_ts_utc\n    FROM ordered_events\n    WHERE event_type <> COALESCE(prev_event_type, 'CLEAR')\n),\ntransitions_with_next AS (\n    SELECT\n        site_id,\n        alarm_name,\n        event_type,\n        event_ts_utc AS start_utc,\n        LEAD(event_ts_utc) OVER (\n            PARTITION BY site_id, alarm_name\n            ORDER BY event_ts_utc\n        ) AS next_ts_utc\n    FROM state_transitions\n),\nalarm_instances AS (\n    SELECT\n        site_id,\n        alarm_name,\n        start_utc,\n        next_ts_utc AS end_utc\n    FROM transitions_with_next\n    WHERE event_type = 'RAISE'\n),\nsite_down_instances AS (\n    SELECT\n        site_id,\n        start_utc,\n        end_utc,\n        LAG(end_utc) OVER (\n            PARTITION BY site_id\n            ORDER BY start_utc\n        ) AS prev_end_utc\n    FROM alarm_instances\n    WHERE alarm_name = 'SITE DOWN'\n),\nsite_down_outage_flags AS (\n    SELECT\n        site_id,\n        start_utc,\n        end_utc,\n        CASE\n            WHEN prev_end_utc IS NULL THEN 1\n            WHEN start_utc < prev_end_utc + INTERVAL '5 minutes' THEN 0\n            ELSE 1\n        END AS new_outage_flag\n    FROM site_down_instances\n),\nsite_down_outage_groups AS (\n    SELECT\n        site_id,\n        start_utc,\n        end_utc,\n        SUM(new_outage_flag) OVER (\n            PARTITION BY site_id\n            ORDER BY start_utc\n            ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW\n        ) AS outage_group\n    FROM site_down_outage_flags\n),\nsite_down_outages AS (\n    SELECT\n        site_id,\n        'SITE DOWN' AS alarm_name,\n        MIN(start_utc) AS start_utc,\n        CASE\n            WHEN BOOL_OR(end_utc IS NULL) THEN NULL\n            ELSE MAX(end_utc)\n        END AS end_utc\n    FROM site_down_outage_groups\n    GROUP BY site_id, outage_group\n),\nticket_objects AS (\n    SELECT\n        site_id,\n        alarm_name,\n        start_utc,\n        end_utc\n    FROM alarm_instances\n    WHERE alarm_name <> 'SITE DOWN'\n\n    UNION ALL\n\n    SELECT\n        site_id,\n        alarm_name,\n        start_utc,\n        end_utc\n    FROM site_down_outages\n)\nSELECT\n    o.site_id,\n    o.alarm_name,\n    o.start_utc AS raised_at_utc\nFROM ticket_objects o\nWHERE o.alarm_name <> 'GENERATOR RUNNING'\n  AND o.start_utc >= TIMESTAMP '2026-10-26 22:00:00'\n  AND o.start_utc <  TIMESTAMP '2026-10-27 22:00:00'\n  AND NOT EXISTS (\n      SELECT 1\n      FROM alarm_correlation ac\n      JOIN ticket_objects p\n        ON p.site_id = o.site_id\n       AND p.alarm_name = ac.parent_alarm\n       AND p.start_utc <= o.start_utc\n       AND (p.end_utc > o.start_utc OR p.end_utc IS NULL)\n      WHERE ac.child_alarm = o.alarm_name\n  )\n```",
+    "reasoning": null,
+    "finish_reason": "stop",
+    "model_reported": "gpt-5.5-2026-04-23",
+    "usage": {
+      "prompt_tokens": 3508,
+      "completion_tokens": 2884,
+      "total_tokens": 6392,
+      "prompt_tokens_details": {
+        "cached_tokens": 3328,
+        "audio_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 2048,
+        "audio_tokens": 0,
+        "accepted_prediction_tokens": 0,
+        "rejected_prediction_tokens": 0
+      }
+    },
+    "cost_usd": 0.10406,
+    "latency_s": 35.7
+  },
+  "attempts": [
+    {
+      "attempt": 1,
+      "response": {
+        "content": "```sql\nWITH ordered_events AS (\n    SELECT\n        site_id,\n        alarm_name,\n        event_type,\n        event_ts_utc,\n        received_at_utc,\n        event_id,\n        LAG(event_type) OVER (\n            PARTITION BY site_id, alarm_name\n            ORDER BY event_ts_utc, received_at_utc, event_id\n        ) AS prev_event_type\n    FROM alarm_events\n),\nstate_transitions AS (\n    SELECT\n        site_id,\n        alarm_name,\n        event_type,\n        event_ts_utc\n    FROM ordered_events\n    WHERE event_type <> COALESCE(prev_event_type, 'CLEAR')\n),\ntransitions_with_next AS (\n    SELECT\n        site_id,\n        alarm_name,\n        event_type,\n        event_ts_utc AS start_utc,\n        LEAD(event_ts_utc) OVER (\n            PARTITION BY site_id, alarm_name\n            ORDER BY event_ts_utc\n        ) AS next_ts_utc\n    FROM state_transitions\n),\nalarm_instances AS (\n    SELECT\n        site_id,\n        alarm_name,\n        start_utc,\n        next_ts_utc AS end_utc\n    FROM transitions_with_next\n    WHERE event_type = 'RAISE'\n),\nsite_down_instances AS (\n    SELECT\n        site_id,\n        start_utc,\n        end_utc,\n        LAG(end_utc) OVER (\n            PARTITION BY site_id\n            ORDER BY start_utc\n        ) AS prev_end_utc\n    FROM alarm_instances\n    WHERE alarm_name = 'SITE DOWN'\n),\nsite_down_outage_flags AS (\n    SELECT\n        site_id,\n        start_utc,\n        end_utc,\n        CASE\n            WHEN prev_end_utc IS NULL THEN 1\n            WHEN start_utc < prev_end_utc + INTERVAL '5 minutes' THEN 0\n            ELSE 1\n        END AS new_outage_flag\n    FROM site_down_instances\n),\nsite_down_outage_groups AS (\n    SELECT\n        site_id,\n        start_utc,\n        end_utc,\n        SUM(new_outage_flag) OVER (\n            PARTITION BY site_id\n            ORDER BY start_utc\n            ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW\n        ) AS outage_group\n    FROM site_down_outage_flags\n),\nsite_down_outages AS (\n    SELECT\n        site_id,\n        'SITE DOWN' AS alarm_name,\n        MIN(start_utc) AS start_utc,\n        CASE\n            WHEN BOOL_OR(end_utc IS NULL) THEN NULL\n            ELSE MAX(end_utc)\n        END AS end_utc\n    FROM site_down_outage_groups\n    GROUP BY site_id, outage_group\n),\nticket_objects AS (\n    SELECT\n        site_id,\n        alarm_name,\n        start_utc,\n        end_utc\n    FROM alarm_instances\n    WHERE alarm_name <> 'SITE DOWN'\n\n    UNION ALL\n\n    SELECT\n        site_id,\n        alarm_name,\n        start_utc,\n        end_utc\n    FROM site_down_outages\n)\nSELECT\n    o.site_id,\n    o.alarm_name,\n    o.start_utc AS raised_at_utc\nFROM ticket_objects o\nWHERE o.alarm_name <> 'GENERATOR RUNNING'\n  AND o.start_utc >= TIMESTAMP '2026-10-26 22:00:00'\n  AND o.start_utc <  TIMESTAMP '2026-10-27 22:00:00'\n  AND NOT EXISTS (\n      SELECT 1\n      FROM alarm_correlation ac\n      JOIN ticket_objects p\n        ON p.site_id = o.site_id\n       AND p.alarm_name = ac.parent_alarm\n       AND p.start_utc <= o.start_utc\n       AND (p.end_utc > o.start_utc OR p.end_utc IS NULL)\n      WHERE ac.child_alarm = o.alarm_name\n  )\n```",
+        "reasoning": null,
+        "finish_reason": "stop",
+        "model_reported": "gpt-5.5-2026-04-23",
+        "usage": {
+          "prompt_tokens": 3508,
+          "completion_tokens": 2884,
+          "total_tokens": 6392,
+          "prompt_tokens_details": {
+            "cached_tokens": 3328,
+            "audio_tokens": 0
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 2048,
+            "audio_tokens": 0,
+            "accepted_prediction_tokens": 0,
+            "rejected_prediction_tokens": 0
+          }
+        },
+        "cost_usd": 0.10406,
+        "latency_s": 35.7
+      },
+      "extracted_sql": "WITH ordered_events AS (\n    SELECT\n        site_id,\n        alarm_name,\n        event_type,\n        event_ts_utc,\n        received_at_utc,\n        event_id,\n        LAG(event_type) OVER (\n            PARTITION BY site_id, alarm_name\n            ORDER BY event_ts_utc, received_at_utc, event_id\n        ) AS prev_event_type\n    FROM alarm_events\n),\nstate_transitions AS (\n    SELECT\n        site_id,\n        alarm_name,\n        event_type,\n        event_ts_utc\n    FROM ordered_events\n    WHERE event_type <> COALESCE(prev_event_type, 'CLEAR')\n),\ntransitions_with_next AS (\n    SELECT\n        site_id,\n        alarm_name,\n        event_type,\n        event_ts_utc AS start_utc,\n        LEAD(event_ts_utc) OVER (\n            PARTITION BY site_id, alarm_name\n            ORDER BY event_ts_utc\n        ) AS next_ts_utc\n    FROM state_transitions\n),\nalarm_instances AS (\n    SELECT\n        site_id,\n        alarm_name,\n        start_utc,\n        next_ts_utc AS end_utc\n    FROM transitions_with_next\n    WHERE event_type = 'RAISE'\n),\nsite_down_instances AS (\n    SELECT\n        site_id,\n        start_utc,\n        end_utc,\n        LAG(end_utc) OVER (\n            PARTITION BY site_id\n            ORDER BY start_utc\n        ) AS prev_end_utc\n    FROM alarm_instances\n    WHERE alarm_name = 'SITE DOWN'\n),\nsite_down_outage_flags AS (\n    SELECT\n        site_id,\n        start_utc,\n        end_utc,\n        CASE\n            WHEN prev_end_utc IS NULL THEN 1\n            WHEN start_utc < prev_end_utc + INTERVAL '5 minutes' THEN 0\n            ELSE 1\n        END AS new_outage_flag\n    FROM site_down_instances\n),\nsite_down_outage_groups AS (\n    SELECT\n        site_id,\n        start_utc,\n        end_utc,\n        SUM(new_outage_flag) OVER (\n            PARTITION BY site_id\n            ORDER BY start_utc\n            ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW\n        ) AS outage_group\n    FROM site_down_outage_flags\n),\nsite_down_outages AS (\n    SELECT\n        site_id,\n        'SITE DOWN' AS alarm_name,\n        MIN(start_utc) AS start_utc,\n        CASE\n            WHEN BOOL_OR(end_utc IS NULL) THEN NULL\n            ELSE MAX(end_utc)\n        END AS end_utc\n    FROM site_down_outage_groups\n    GROUP BY site_id, outage_group\n),\nticket_objects AS (\n    SELECT\n        site_id,\n        alarm_name,\n        start_utc,\n        end_utc\n    FROM alarm_instances\n    WHERE alarm_name <> 'SITE DOWN'\n\n    UNION ALL\n\n    SELECT\n        site_id,\n        alarm_name,\n        start_utc,\n        end_utc\n    FROM site_down_outages\n)\nSELECT\n    o.site_id,\n    o.alarm_name,\n    o.start_utc AS raised_at_utc\nFROM ticket_objects o\nWHERE o.alarm_name <> 'GENERATOR RUNNING'\n  AND o.start_utc >= TIMESTAMP '2026-10-26 22:00:00'\n  AND o.start_utc <  TIMESTAMP '2026-10-27 22:00:00'\n  AND NOT EXISTS (\n      SELECT 1\n      FROM alarm_correlation ac\n      JOIN ticket_objects p\n        ON p.site_id = o.site_id\n       AND p.alarm_name = ac.parent_alarm\n       AND p.start_utc <= o.start_utc\n       AND (p.end_utc > o.start_utc OR p.end_utc IS NULL)\n      WHERE ac.child_alarm = o.alarm_name\n  )",
+      "grade": {
+        "passed": true,
+        "score": 1.0,
+        "matched": 29,
+        "expected_rows": 29,
+        "returned_rows": 29,
+        "problems": []
+      },
+      "truncated": false
+    }
+  ],
+  "api_error": null,
+  "timestamp_utc": "2026-11-01T21:46:42+00:00",
+  "prompt_file": "prompts/T09_trouble_tickets.txt"
+}
