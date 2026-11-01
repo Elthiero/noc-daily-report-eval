@@ -1,5 +1,0 @@
-.env
-__pycache__/
-*.pyc
-manual_runs/
-manual_prompts/
