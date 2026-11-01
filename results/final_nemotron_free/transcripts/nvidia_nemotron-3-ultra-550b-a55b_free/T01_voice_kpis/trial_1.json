@@ -1,0 +1,105 @@
+{
+  "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "task": "T01_voice_kpis",
+  "trial": 1,
+  "passed": false,
+  "score": 0.875,
+  "attempts_used": 1,
+  "first_attempt_passed": false,
+  "truncated_attempts": 0,
+  "grade": {
+    "passed": false,
+    "score": 0.875,
+    "matched": 14,
+    "expected_rows": 16,
+    "returned_rows": 16,
+    "problems": [
+      "row ('nyarugenge', '2g'): cdr_pct: expected 0.91 got 0.89",
+      "row ('huye', '2g'): cdr_pct: expected 1.36 got 1.32"
+    ]
+  },
+  "extracted_sql": "WITH pm_with_site AS (\n    SELECT\n        p.cell_id,\n        p.ne_period_start,\n        p.collected_at_utc,\n        p.call_attempts,\n        p.call_setup_success,\n        p.call_drops,\n        c.site_id,\n        c.technology,\n        s.district,\n        n.clock_mode\n    FROM pm_cell_15min p\n    JOIN cells c ON p.cell_id = c.cell_id\n    JOIN sites s ON c.site_id = s.site_id\n    JOIN ne_clock_config n\n        ON c.site_id = n.site_id\n        AND p.collected_at_utc >= n.valid_from_utc\n        AND (n.valid_to_utc IS NULL OR p.collected_at_utc < n.valid_to_utc)\n    WHERE c.technology IN ('2G', '3G')\n),\npm_local AS (\n    SELECT\n        *,\n        CASE\n            WHEN clock_mode = 'UTC' THEN ne_period_start + INTERVAL '2 hours'\n            ELSE ne_period_start\n        END AS local_period_start\n    FROM pm_with_site\n),\npm_report_day AS (\n    SELECT *\n    FROM pm_local\n    WHERE DATE(local_period_start) = DATE '2026-10-27'\n),\npm_dedup AS (\n    SELECT\n        cell_id,\n        ne_period_start,\n        call_attempts,\n        call_setup_success,\n        call_drops,\n        district,\n        technology\n    FROM (\n        SELECT\n            *,\n            ROW_NUMBER() OVER (PARTITION BY cell_id, ne_period_start ORDER BY collected_at_utc DESC) AS rn\n        FROM pm_report_day\n    )\n    WHERE rn = 1\n)\nSELECT\n    district,\n    technology,\n    ROUND(100.0 * SUM(call_setup_success) / NULLIF(SUM(call_attempts), 0), 2) AS cssr_pct,\n    ROUND(100.0 * SUM(call_drops) / NULLIF(SUM(call_setup_success), 0), 2) AS cdr_pct\nFROM pm_dedup\nGROUP BY district, technology\nHAVING SUM(call_attempts) > 0;",
+  "response": {
+    "content": "WITH pm_with_site AS (\n    SELECT\n        p.cell_id,\n        p.ne_period_start,\n        p.collected_at_utc,\n        p.call_attempts,\n        p.call_setup_success,\n        p.call_drops,\n        c.site_id,\n        c.technology,\n        s.district,\n        n.clock_mode\n    FROM pm_cell_15min p\n    JOIN cells c ON p.cell_id = c.cell_id\n    JOIN sites s ON c.site_id = s.site_id\n    JOIN ne_clock_config n\n        ON c.site_id = n.site_id\n        AND p.collected_at_utc >= n.valid_from_utc\n        AND (n.valid_to_utc IS NULL OR p.collected_at_utc < n.valid_to_utc)\n    WHERE c.technology IN ('2G', '3G')\n),\npm_local AS (\n    SELECT\n        *,\n        CASE\n            WHEN clock_mode = 'UTC' THEN ne_period_start + INTERVAL '2 hours'\n            ELSE ne_period_start\n        END AS local_period_start\n    FROM pm_with_site\n),\npm_report_day AS (\n    SELECT *\n    FROM pm_local\n    WHERE DATE(local_period_start) = DATE '2026-10-27'\n),\npm_dedup AS (\n    SELECT\n        cell_id,\n        ne_period_start,\n        call_attempts,\n        call_setup_success,\n        call_drops,\n        district,\n        technology\n    FROM (\n        SELECT\n            *,\n            ROW_NUMBER() OVER (PARTITION BY cell_id, ne_period_start ORDER BY collected_at_utc DESC) AS rn\n        FROM pm_report_day\n    )\n    WHERE rn = 1\n)\nSELECT\n    district,\n    technology,\n    ROUND(100.0 * SUM(call_setup_success) / NULLIF(SUM(call_attempts), 0), 2) AS cssr_pct,\n    ROUND(100.0 * SUM(call_drops) / NULLIF(SUM(call_setup_success), 0), 2) AS cdr_pct\nFROM pm_dedup\nGROUP BY district, technology\nHAVING SUM(call_attempts) > 0;",
+    "reasoning": "We need to write the voice KPI section: call setup success rate (CSSR) and call drop rate (CDR) for the report day (2026-10-27 Kigali local date) for every district and technology (2G, 3G). Only 2G and 3G cells have voice counters.\n\nWe must consider:\n- Report day: Kigali local date 2026-10-27. Kigali is UTC+2. So the report day in UTC is from 2026-10-26 22:00:00 UTC to 2026-10-27 21:59:59 UTC? Actually, a moment belongs to the report day when its Kigali local time falls on that date. So we need to convert timestamps to Kigali local time (UTC+2). The pm_cell_15min table has `ne_period_start` which is in the network element's clock (P1). The network element clock mode is given by `ne_clock_config`. For each site, we need to determine the clock mode at the time the file was collected (`collected_at_utc`). Then interpret `ne_period_start` accordingly: if clock_mode is UTC, then `ne_period_start` is UTC; if LOCAL, then it's Kigali local time. Then we need to check if that period belongs to the report day: the period's start (in Kigali local time) falls on 2026-10-27.\n\nAlso, re-collection (P2): most recently collected file of a cell and period replaces earlier ones. So we need to deduplicate by cell_id and ne_period_start (after adjusting for clock mode? Actually the period is identified by cell_id and ne_period_start as recorded in the file. But if clock mode changes, the same UTC period might have different ne_period_start values? However, the deduplication is based on the file's cell and period as per the network element's clock. The rule: \"The management system sometimes collects the file of a cell and period again; the most recently collected file of a cell and period replaces the earlier ones.\" So we should deduplicate on (cell_id, ne_period_start) using the latest collected_at_utc.\n\nBut careful: ne_period_start is in the network element's clock. If the clock mode changes, the same actual 15-min period might have different ne_period_start values? But the network element's clock mode is per site and changes over time. The period start is written by the network element in its current clock mode. So for a given cell (site), the ne_period_start values are consistent with the clock mode at the time of collection. So deduplication on (cell_id, ne_period_start) is correct.\n\nWe also need to join cells to sites to get district, and filter technology 2G/3G.\n\nSteps:\n1. Determine report day boundaries in Kigali local time: 2026-10-27 00:00:00 to 2026-10-27 23:59:59. In UTC: 2026-10-26 22:00:00 to 2026-10-27 21:59:59.\nBut we need to assign each pm record to the report day based on its period start in Kigali local time.\n\n2. For each pm record, we need to convert ne_period_start to Kigali local time.\n   - Get the clock_mode for the site at the time of collected_at_utc.\n   - If clock_mode = 'UTC', then ne_period_start is UTC. Convert to Kigali local by adding 2 hours.\n   - If clock_mode = 'LOCAL', then ne_period_start is already Kigali local time.\n\n3. Then check if that local period start date is 2026-10-27.\n\n4. Deduplicate: for each cell_id and ne_period_start (original), keep the row with max collected_at_utc.\n\n5. Aggregate per district and technology: sum call_attempts, call_setup_success, call_drops.\n\n6. Compute CSSR = 100 * sum(call_setup_success) / sum(call_attempts)\n   CDR = 100 * sum(call_drops) / sum(call_setup_success)\n\n7. Round to 2 decimals.\n\n8. Only include district/technology that have counter files on the report day (i.e., at least one row after filtering).\n\nWe must handle NULLs: call_attempts, call_setup_success, call_drops are NULL for 4G cells, but we filter technology 2G/3G so they should be non-null? Could be null if no attempts? But we can use sum which ignores nulls. However, if sum(call_attempts) = 0, CSSR would be division by zero. Probably not happen, but we can handle with nullif.\n\nNow, let's write the query with CTEs.\n\nFirst, get clock mode per site per collected_at_utc. Since ne_clock_config has valid_from_utc and valid_to_utc (exclusive). We need to join pm_cell_15min to sites to get site_id, then to ne_clock_config on site_id and collected_at_utc between valid_from_utc and valid_to_utc (or valid_to_utc is null). But note: the clock mode applies when the file was collected (P1). So we join on collected_at_utc.\n\nBut pm_cell_15min does not have site_id directly; we need to join cells to get site_id.\n\nSo steps:\n- Join pm_cell_15min with cells on cell_id.\n- Join with sites on site_id to get district.\n- Join with ne_clock_config on site_id and collected_at_utc >= valid_from_utc and (valid_to_utc is null or collected_at_utc < valid_to_utc).\n\nThen compute local_period_start:\nCASE WHEN clock_mode = 'UTC' THEN ne_period_start + INTERVAL '2 hours' ELSE ne_period_start END as local_period_start.\n\nThen filter where DATE(local_period_start) = '2026-10-27'.\n\nThen deduplicate: row_number partition by cell_id, ne_period_start order by collected_at_utc desc, keep rn=1.\n\nThen aggregate.\n\nLet's write.\n\nNote: The report day is fixed to 2026-10-27. We'll use a constant.\n\nAlso, we need to ensure we only consider 2G and 3G.\n\nNow, the final SELECT: district, technology, cssr_pct, cdr_pct.\n\nRound to 2 decimals: ROUND(value, 2).\n\nWe'll use NULLIF to avoid division by zero.\n\nLet's write the SQL.",
+    "finish_reason": "stop",
+    "model_reported": "nvidia/nemotron-3-ultra-550b-a55b:free",
+    "usage": {
+      "prompt_tokens": 3981,
+      "completion_tokens": 1936,
+      "total_tokens": 5917,
+      "cost": 0,
+      "is_byok": false,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 0,
+        "audio_tokens": 0,
+        "video_tokens": 0
+      },
+      "cost_details": {
+        "upstream_inference_cost": 0,
+        "upstream_inference_prompt_cost": 0,
+        "upstream_inference_completions_cost": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 1338,
+        "image_tokens": 0,
+        "audio_tokens": 0
+      }
+    },
+    "cost_usd": 0.0,
+    "latency_s": 62.98
+  },
+  "attempts": [
+    {
+      "attempt": 1,
+      "response": {
+        "content": "WITH pm_with_site AS (\n    SELECT\n        p.cell_id,\n        p.ne_period_start,\n        p.collected_at_utc,\n        p.call_attempts,\n        p.call_setup_success,\n        p.call_drops,\n        c.site_id,\n        c.technology,\n        s.district,\n        n.clock_mode\n    FROM pm_cell_15min p\n    JOIN cells c ON p.cell_id = c.cell_id\n    JOIN sites s ON c.site_id = s.site_id\n    JOIN ne_clock_config n\n        ON c.site_id = n.site_id\n        AND p.collected_at_utc >= n.valid_from_utc\n        AND (n.valid_to_utc IS NULL OR p.collected_at_utc < n.valid_to_utc)\n    WHERE c.technology IN ('2G', '3G')\n),\npm_local AS (\n    SELECT\n        *,\n        CASE\n            WHEN clock_mode = 'UTC' THEN ne_period_start + INTERVAL '2 hours'\n            ELSE ne_period_start\n        END AS local_period_start\n    FROM pm_with_site\n),\npm_report_day AS (\n    SELECT *\n    FROM pm_local\n    WHERE DATE(local_period_start) = DATE '2026-10-27'\n),\npm_dedup AS (\n    SELECT\n        cell_id,\n        ne_period_start,\n        call_attempts,\n        call_setup_success,\n        call_drops,\n        district,\n        technology\n    FROM (\n        SELECT\n            *,\n            ROW_NUMBER() OVER (PARTITION BY cell_id, ne_period_start ORDER BY collected_at_utc DESC) AS rn\n        FROM pm_report_day\n    )\n    WHERE rn = 1\n)\nSELECT\n    district,\n    technology,\n    ROUND(100.0 * SUM(call_setup_success) / NULLIF(SUM(call_attempts), 0), 2) AS cssr_pct,\n    ROUND(100.0 * SUM(call_drops) / NULLIF(SUM(call_setup_success), 0), 2) AS cdr_pct\nFROM pm_dedup\nGROUP BY district, technology\nHAVING SUM(call_attempts) > 0;",
+        "reasoning": "We need to write the voice KPI section: call setup success rate (CSSR) and call drop rate (CDR) for the report day (2026-10-27 Kigali local date) for every district and technology (2G, 3G). Only 2G and 3G cells have voice counters.\n\nWe must consider:\n- Report day: Kigali local date 2026-10-27. Kigali is UTC+2. So the report day in UTC is from 2026-10-26 22:00:00 UTC to 2026-10-27 21:59:59 UTC? Actually, a moment belongs to the report day when its Kigali local time falls on that date. So we need to convert timestamps to Kigali local time (UTC+2). The pm_cell_15min table has `ne_period_start` which is in the network element's clock (P1). The network element clock mode is given by `ne_clock_config`. For each site, we need to determine the clock mode at the time the file was collected (`collected_at_utc`). Then interpret `ne_period_start` accordingly: if clock_mode is UTC, then `ne_period_start` is UTC; if LOCAL, then it's Kigali local time. Then we need to check if that period belongs to the report day: the period's start (in Kigali local time) falls on 2026-10-27.\n\nAlso, re-collection (P2): most recently collected file of a cell and period replaces earlier ones. So we need to deduplicate by cell_id and ne_period_start (after adjusting for clock mode? Actually the period is identified by cell_id and ne_period_start as recorded in the file. But if clock mode changes, the same UTC period might have different ne_period_start values? However, the deduplication is based on the file's cell and period as per the network element's clock. The rule: \"The management system sometimes collects the file of a cell and period again; the most recently collected file of a cell and period replaces the earlier ones.\" So we should deduplicate on (cell_id, ne_period_start) using the latest collected_at_utc.\n\nBut careful: ne_period_start is in the network element's clock. If the clock mode changes, the same actual 15-min period might have different ne_period_start values? But the network element's clock mode is per site and changes over time. The period start is written by the network element in its current clock mode. So for a given cell (site), the ne_period_start values are consistent with the clock mode at the time of collection. So deduplication on (cell_id, ne_period_start) is correct.\n\nWe also need to join cells to sites to get district, and filter technology 2G/3G.\n\nSteps:\n1. Determine report day boundaries in Kigali local time: 2026-10-27 00:00:00 to 2026-10-27 23:59:59. In UTC: 2026-10-26 22:00:00 to 2026-10-27 21:59:59.\nBut we need to assign each pm record to the report day based on its period start in Kigali local time.\n\n2. For each pm record, we need to convert ne_period_start to Kigali local time.\n   - Get the clock_mode for the site at the time of collected_at_utc.\n   - If clock_mode = 'UTC', then ne_period_start is UTC. Convert to Kigali local by adding 2 hours.\n   - If clock_mode = 'LOCAL', then ne_period_start is already Kigali local time.\n\n3. Then check if that local period start date is 2026-10-27.\n\n4. Deduplicate: for each cell_id and ne_period_start (original), keep the row with max collected_at_utc.\n\n5. Aggregate per district and technology: sum call_attempts, call_setup_success, call_drops.\n\n6. Compute CSSR = 100 * sum(call_setup_success) / sum(call_attempts)\n   CDR = 100 * sum(call_drops) / sum(call_setup_success)\n\n7. Round to 2 decimals.\n\n8. Only include district/technology that have counter files on the report day (i.e., at least one row after filtering).\n\nWe must handle NULLs: call_attempts, call_setup_success, call_drops are NULL for 4G cells, but we filter technology 2G/3G so they should be non-null? Could be null if no attempts? But we can use sum which ignores nulls. However, if sum(call_attempts) = 0, CSSR would be division by zero. Probably not happen, but we can handle with nullif.\n\nNow, let's write the query with CTEs.\n\nFirst, get clock mode per site per collected_at_utc. Since ne_clock_config has valid_from_utc and valid_to_utc (exclusive). We need to join pm_cell_15min to sites to get site_id, then to ne_clock_config on site_id and collected_at_utc between valid_from_utc and valid_to_utc (or valid_to_utc is null). But note: the clock mode applies when the file was collected (P1). So we join on collected_at_utc.\n\nBut pm_cell_15min does not have site_id directly; we need to join cells to get site_id.\n\nSo steps:\n- Join pm_cell_15min with cells on cell_id.\n- Join with sites on site_id to get district.\n- Join with ne_clock_config on site_id and collected_at_utc >= valid_from_utc and (valid_to_utc is null or collected_at_utc < valid_to_utc).\n\nThen compute local_period_start:\nCASE WHEN clock_mode = 'UTC' THEN ne_period_start + INTERVAL '2 hours' ELSE ne_period_start END as local_period_start.\n\nThen filter where DATE(local_period_start) = '2026-10-27'.\n\nThen deduplicate: row_number partition by cell_id, ne_period_start order by collected_at_utc desc, keep rn=1.\n\nThen aggregate.\n\nLet's write.\n\nNote: The report day is fixed to 2026-10-27. We'll use a constant.\n\nAlso, we need to ensure we only consider 2G and 3G.\n\nNow, the final SELECT: district, technology, cssr_pct, cdr_pct.\n\nRound to 2 decimals: ROUND(value, 2).\n\nWe'll use NULLIF to avoid division by zero.\n\nLet's write the SQL.",
+        "finish_reason": "stop",
+        "model_reported": "nvidia/nemotron-3-ultra-550b-a55b:free",
+        "usage": {
+          "prompt_tokens": 3981,
+          "completion_tokens": 1936,
+          "total_tokens": 5917,
+          "cost": 0,
+          "is_byok": false,
+          "prompt_tokens_details": {
+            "cached_tokens": 0,
+            "cache_write_tokens": 0,
+            "audio_tokens": 0,
+            "video_tokens": 0
+          },
+          "cost_details": {
+            "upstream_inference_cost": 0,
+            "upstream_inference_prompt_cost": 0,
+            "upstream_inference_completions_cost": 0
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 1338,
+            "image_tokens": 0,
+            "audio_tokens": 0
+          }
+        },
+        "cost_usd": 0.0,
+        "latency_s": 62.98
+      },
+      "extracted_sql": "WITH pm_with_site AS (\n    SELECT\n        p.cell_id,\n        p.ne_period_start,\n        p.collected_at_utc,\n        p.call_attempts,\n        p.call_setup_success,\n        p.call_drops,\n        c.site_id,\n        c.technology,\n        s.district,\n        n.clock_mode\n    FROM pm_cell_15min p\n    JOIN cells c ON p.cell_id = c.cell_id\n    JOIN sites s ON c.site_id = s.site_id\n    JOIN ne_clock_config n\n        ON c.site_id = n.site_id\n        AND p.collected_at_utc >= n.valid_from_utc\n        AND (n.valid_to_utc IS NULL OR p.collected_at_utc < n.valid_to_utc)\n    WHERE c.technology IN ('2G', '3G')\n),\npm_local AS (\n    SELECT\n        *,\n        CASE\n            WHEN clock_mode = 'UTC' THEN ne_period_start + INTERVAL '2 hours'\n            ELSE ne_period_start\n        END AS local_period_start\n    FROM pm_with_site\n),\npm_report_day AS (\n    SELECT *\n    FROM pm_local\n    WHERE DATE(local_period_start) = DATE '2026-10-27'\n),\npm_dedup AS (\n    SELECT\n        cell_id,\n        ne_period_start,\n        call_attempts,\n        call_setup_success,\n        call_drops,\n        district,\n        technology\n    FROM (\n        SELECT\n            *,\n            ROW_NUMBER() OVER (PARTITION BY cell_id, ne_period_start ORDER BY collected_at_utc DESC) AS rn\n        FROM pm_report_day\n    )\n    WHERE rn = 1\n)\nSELECT\n    district,\n    technology,\n    ROUND(100.0 * SUM(call_setup_success) / NULLIF(SUM(call_attempts), 0), 2) AS cssr_pct,\n    ROUND(100.0 * SUM(call_drops) / NULLIF(SUM(call_setup_success), 0), 2) AS cdr_pct\nFROM pm_dedup\nGROUP BY district, technology\nHAVING SUM(call_attempts) > 0;",
+      "grade": {
+        "passed": false,
+        "score": 0.875,
+        "matched": 14,
+        "expected_rows": 16,
+        "returned_rows": 16,
+        "problems": [
+          "row ('nyarugenge', '2g'): cdr_pct: expected 0.91 got 0.89",
+          "row ('huye', '2g'): cdr_pct: expected 1.36 got 1.32"
+        ]
+      },
+      "truncated": false
+    }
+  ],
+  "api_error": null,
+  "timestamp_utc": "2026-11-01T16:37:02+00:00",
+  "prompt_file": "prompts/T01_voice_kpis.txt"
+}

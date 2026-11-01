@@ -1,5 +1,9 @@
 # Analysis notes (working draft, NOT for the submission)
 
+> Note (31 Oct): the dataset was extended for the expert tier (T11 to T13).
+> Site S001 and S017 numbers below come from the earlier dataset; the T10
+> failure pattern itself is unchanged. Re-check against the final runs.
+
 These are Claude's notes from reading the transcripts with Thierry. They are
 raw material. Before anything goes into the README, Thierry checks each claim
 against the transcript and rewrites it in his own words. Exclude this folder
@@ -59,3 +63,56 @@ Questions for Thierry:
 - T05 site outages: Nemotron (0.00).
 - T10 Laguna (0.83): returned 6 rows instead of 5? Check which extra row.
 - Open models (Qwen, GLM, DeepSeek) through OpenRouter, if we want them in the final table.
+
+## Pilot with the definitions guide (1 Nov): 3 frontier failures, all fair
+
+Runs `20261101_171214` (GPT-5.5) and `20261101_170603` (Gemini 3.1 Pro).
+In all three cases the model's own comments show it read the definitions
+correctly. The numbers are wrong because of how the SQL treats data that is
+NOT there: no CLEAR row, no outage row, no generator row.
+
+### GPT-5.5, T05 site outages (score 0.22)
+- It builds alarm instances with `LEAD(event_ts_utc)` in a query that also has
+  `WHERE event_type = 'RAISE'`. SQL applies WHERE before window functions, so
+  the CLEAR rows are already gone: each "instance" ends at the next RAISE of
+  the site instead of at its CLEAR.
+- Effect: S004 shows 1440 outage minutes (the whole day) instead of 101; S019
+  1420 instead of 40; S026 and S042 lose their second outage.
+- NOC view: a report saying a site was down all day when it was down 1h41
+  would send a field team and trigger SLA penalties for nothing. Any shift lead
+  would question 1440 minutes for a site that is carrying traffic.
+- Interesting: in T08, the same model built instances correctly (LEAD in a
+  separate step). Same knowledge, inconsistent execution.
+
+### GPT-5.5, T08 network availability (score 0.00, all 8 districts wrong)
+- Correct idea: use the counter file when present, otherwise the outage time
+  in that period. But for a period with no outage, its LEFT JOIN returns no
+  outage row, and `GREATEST(period_start, NULL)` / `LEAST(period_end, NULL)`
+  ignore the NULL in DuckDB (also in PostgreSQL), so the "outage seconds" of
+  every period without an outage become 900.
+- Effect: every missing counter file (lost collection, NE disconnected) is
+  counted as a full 15 minutes down. Availability is understated everywhere
+  (Kicukiro 90.9 % instead of 94.2 %).
+
+### Gemini 3.1 Pro, T10 battery backup (score 0.38)
+- Same NULL pattern on a LEFT JOIN to generator instances: for the 5 outages at
+  sites with no generator, the "generator time" becomes the whole interval and
+  the battery backup is 0 minutes.
+- This is the exact failure Claude Sonnet 5.5 and Nemotron made earlier, and
+  the one in our own first draft of the answer key.
+
+### Possible hot take (rewrite in your own words)
+Frontier models understand the NOC definitions. They fail on absence: a site
+with no generator, a period with no outage, an alarm whose CLEAR row has been
+filtered out. The SQL runs, the numbers look plausible at a glance, and no
+model checked whether "0 minutes of battery on a site that stayed up 4.5 hours
+without grid" or "down 1440 minutes while carrying traffic" is physically
+possible.
+
+Honest caveats for the README:
+- One trial each so far; final runs need 3 or more trials per task.
+- The GREATEST/LEAST behaviour is engine-specific (DuckDB and PostgreSQL
+  ignore NULL arguments; MySQL and Oracle return NULL). The prompt names
+  DuckDB, and the models were free to use any pattern.
+- With the old guide (pitfalls listed) both models passed these tasks in one
+  trial; one trial is not enough to claim the guide caused the difference.

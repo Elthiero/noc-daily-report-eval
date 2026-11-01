@@ -1,0 +1,1 @@
+{"model": "gemini:gemma-4-31b-it", "task": "T01_voice_kpis", "trial": 1, "passed": false, "score": 0.875, "attempts_used": 1, "first_attempt_passed": false, "api_error": null, "timestamp_utc": "2026-11-01T15:35:39+00:00", "usage": {"completion_tokens": 797, "prompt_tokens": 4025, "total_tokens": 7240}, "cost_usd": 0.0, "error": null}

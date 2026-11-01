@@ -97,6 +97,10 @@ class ChatClient:
                 r = requests.post(f"{base_url}/chat/completions", json=body,
                                   headers=headers, timeout=self.timeout)
                 latency = time.time() - t0
+                if r.status_code == 429 and ("per-day" in r.text.lower() or "per day" in r.text.lower()):
+                    # daily quota (e.g. OpenRouter free models: 50 requests/day): retrying
+                    # now cannot help; fail fast so the run ends and --resume continues later
+                    raise RuntimeError(f"daily request limit reached: {r.text[:300]}")
                 if r.status_code == 429 or r.status_code >= 500:
                     last_err = f"HTTP {r.status_code}: {r.text[:300]}"
                     time.sleep(10 * (attempt + 1))

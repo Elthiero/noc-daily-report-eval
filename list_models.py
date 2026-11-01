@@ -46,7 +46,7 @@ def openrouter(free_only, min_context):
     print(f"{'model id (use as --models)':60s} {'context':>9s} {'$/M in':>8s} {'$/M out':>8s}")
     for mid, ctx, p_in, p_out in rows:
         print(f"{mid:60s} {ctx:>9,d} {p_in:>8.2f} {p_out:>8.2f}")
-    print(f"\n{len(rows)} models. Prompts are about 3,400 tokens, so any context of 16,000+ works."
+    print(f"\n{len(rows)} models. Prompts are about 3,000 to 5,500 tokens, so any context of 16,000+ works."
           "\nFree models are often rate limited or busy: if one returns HTTP 429/503, try another.")
 
 
