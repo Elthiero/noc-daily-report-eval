@@ -1,0 +1,63 @@
+{
+  "model": "gemini:gemini-3.1-pro-preview",
+  "task": "T01_voice_kpis",
+  "trial": 1,
+  "passed": true,
+  "score": 1.0,
+  "attempts_used": 1,
+  "first_attempt_passed": true,
+  "truncated_attempts": 0,
+  "grade": {
+    "passed": true,
+    "score": 1.0,
+    "matched": 16,
+    "expected_rows": 16,
+    "returned_rows": 16,
+    "problems": []
+  },
+  "extracted_sql": "WITH standardized_files AS (\n    SELECT \n        pm.cell_id,\n        c.site_id,\n        s.district,\n        c.technology,\n        pm.collected_at_utc,\n        pm.call_attempts,\n        pm.call_setup_success,\n        pm.call_drops,\n        CASE WHEN ncc.clock_mode = 'UTC' \n             THEN pm.ne_period_start + INTERVAL 2 HOUR\n             ELSE pm.ne_period_start \n        END AS period_start_local\n    FROM pm_cell_15min pm\n    JOIN cells c \n      ON pm.cell_id = c.cell_id\n    JOIN sites s \n      ON c.site_id = s.site_id\n    JOIN ne_clock_config ncc \n      ON c.site_id = ncc.site_id \n     AND pm.collected_at_utc >= ncc.valid_from_utc \n     AND (pm.collected_at_utc < ncc.valid_to_utc OR ncc.valid_to_utc IS NULL)\n    WHERE c.technology IN ('2G', '3G')\n),\ndedup_files AS (\n    SELECT \n        district,\n        technology,\n        call_attempts,\n        call_setup_success,\n        call_drops\n    FROM (\n        SELECT \n            *,\n            ROW_NUMBER() OVER (\n                PARTITION BY cell_id, period_start_local \n                ORDER BY collected_at_utc DESC\n            ) as rn\n        FROM standardized_files\n    )\n    WHERE rn = 1\n      AND CAST(period_start_local AS DATE) = DATE '2026-10-27'\n)\nSELECT \n    district,\n    technology,\n    ROUND(100.0 * SUM(call_setup_success) / NULLIF(SUM(call_attempts), 0), 2) AS cssr_pct,\n    ROUND(100.0 * SUM(call_drops) / NULLIF(SUM(call_setup_success), 0), 2) AS cdr_pct\nFROM dedup_files\nGROUP BY \n    district, \n    technology;",
+  "response": {
+    "content": "To accurately compute the voice KPIs (CSSR and CDR), we need to address a few rules from the data dictionary:\n\n1. **Clock Normalization (P1):** The timestamps for the 15-minute periods (`ne_period_start`) might be in UTC or in Kigali local time, depending on the network element's configuration at the time the file was collected. Since Kigali is UTC+2 all year, we normalize these timestamps to a standard local time using `ne_clock_config` and adding a 2-hour interval for UTC sources.\n2. **Re-collection Deduplication (P2):** Files for the same cell covering the same 15 minutes of real time can be collected multiple times. We resolve this by grouping the records by `cell_id` and the calculated `period_start_local`, then using the `ROW_NUMBER()` window function to pick the one with the latest `collected_at_utc`.\n3. **Filtering (G2 & Request):** We isolate records for the 2026-10-27 report day, specifically targeting only 2G and 3G cells.\n4. **Aggregation (K1 & K2):** KPIs are safely computed dynamically over the filtered rows per district and technology. We use `NULLIF` to prevent division-by-zero errors in edge cases where all periods had zero attempts.\n\nHere is the DuckDB SQL query to produce the report:\n\n```sql\nWITH standardized_files AS (\n    SELECT \n        pm.cell_id,\n        c.site_id,\n        s.district,\n        c.technology,\n        pm.collected_at_utc,\n        pm.call_attempts,\n        pm.call_setup_success,\n        pm.call_drops,\n        CASE WHEN ncc.clock_mode = 'UTC' \n             THEN pm.ne_period_start + INTERVAL 2 HOUR\n             ELSE pm.ne_period_start \n        END AS period_start_local\n    FROM pm_cell_15min pm\n    JOIN cells c \n      ON pm.cell_id = c.cell_id\n    JOIN sites s \n      ON c.site_id = s.site_id\n    JOIN ne_clock_config ncc \n      ON c.site_id = ncc.site_id \n     AND pm.collected_at_utc >= ncc.valid_from_utc \n     AND (pm.collected_at_utc < ncc.valid_to_utc OR ncc.valid_to_utc IS NULL)\n    WHERE c.technology IN ('2G', '3G')\n),\ndedup_files AS (\n    SELECT \n        district,\n        technology,\n        call_attempts,\n        call_setup_success,\n        call_drops\n    FROM (\n        SELECT \n            *,\n            ROW_NUMBER() OVER (\n                PARTITION BY cell_id, period_start_local \n                ORDER BY collected_at_utc DESC\n            ) as rn\n        FROM standardized_files\n    )\n    WHERE rn = 1\n      AND CAST(period_start_local AS DATE) = DATE '2026-10-27'\n)\nSELECT \n    district,\n    technology,\n    ROUND(100.0 * SUM(call_setup_success) / NULLIF(SUM(call_attempts), 0), 2) AS cssr_pct,\n    ROUND(100.0 * SUM(call_drops) / NULLIF(SUM(call_setup_success), 0), 2) AS cdr_pct\nFROM dedup_files\nGROUP BY \n    district, \n    technology;\n```",
+    "reasoning": null,
+    "finish_reason": "stop",
+    "model_reported": "gemini-3.1-pro-preview",
+    "usage": {
+      "completion_tokens": 824,
+      "prompt_tokens": 4040,
+      "total_tokens": 11418
+    },
+    "cost_usd": 0.017968,
+    "latency_s": 47.87
+  },
+  "attempts": [
+    {
+      "attempt": 1,
+      "response": {
+        "content": "To accurately compute the voice KPIs (CSSR and CDR), we need to address a few rules from the data dictionary:\n\n1. **Clock Normalization (P1):** The timestamps for the 15-minute periods (`ne_period_start`) might be in UTC or in Kigali local time, depending on the network element's configuration at the time the file was collected. Since Kigali is UTC+2 all year, we normalize these timestamps to a standard local time using `ne_clock_config` and adding a 2-hour interval for UTC sources.\n2. **Re-collection Deduplication (P2):** Files for the same cell covering the same 15 minutes of real time can be collected multiple times. We resolve this by grouping the records by `cell_id` and the calculated `period_start_local`, then using the `ROW_NUMBER()` window function to pick the one with the latest `collected_at_utc`.\n3. **Filtering (G2 & Request):** We isolate records for the 2026-10-27 report day, specifically targeting only 2G and 3G cells.\n4. **Aggregation (K1 & K2):** KPIs are safely computed dynamically over the filtered rows per district and technology. We use `NULLIF` to prevent division-by-zero errors in edge cases where all periods had zero attempts.\n\nHere is the DuckDB SQL query to produce the report:\n\n```sql\nWITH standardized_files AS (\n    SELECT \n        pm.cell_id,\n        c.site_id,\n        s.district,\n        c.technology,\n        pm.collected_at_utc,\n        pm.call_attempts,\n        pm.call_setup_success,\n        pm.call_drops,\n        CASE WHEN ncc.clock_mode = 'UTC' \n             THEN pm.ne_period_start + INTERVAL 2 HOUR\n             ELSE pm.ne_period_start \n        END AS period_start_local\n    FROM pm_cell_15min pm\n    JOIN cells c \n      ON pm.cell_id = c.cell_id\n    JOIN sites s \n      ON c.site_id = s.site_id\n    JOIN ne_clock_config ncc \n      ON c.site_id = ncc.site_id \n     AND pm.collected_at_utc >= ncc.valid_from_utc \n     AND (pm.collected_at_utc < ncc.valid_to_utc OR ncc.valid_to_utc IS NULL)\n    WHERE c.technology IN ('2G', '3G')\n),\ndedup_files AS (\n    SELECT \n        district,\n        technology,\n        call_attempts,\n        call_setup_success,\n        call_drops\n    FROM (\n        SELECT \n            *,\n            ROW_NUMBER() OVER (\n                PARTITION BY cell_id, period_start_local \n                ORDER BY collected_at_utc DESC\n            ) as rn\n        FROM standardized_files\n    )\n    WHERE rn = 1\n      AND CAST(period_start_local AS DATE) = DATE '2026-10-27'\n)\nSELECT \n    district,\n    technology,\n    ROUND(100.0 * SUM(call_setup_success) / NULLIF(SUM(call_attempts), 0), 2) AS cssr_pct,\n    ROUND(100.0 * SUM(call_drops) / NULLIF(SUM(call_setup_success), 0), 2) AS cdr_pct\nFROM dedup_files\nGROUP BY \n    district, \n    technology;\n```",
+        "reasoning": null,
+        "finish_reason": "stop",
+        "model_reported": "gemini-3.1-pro-preview",
+        "usage": {
+          "completion_tokens": 824,
+          "prompt_tokens": 4040,
+          "total_tokens": 11418
+        },
+        "cost_usd": 0.017968,
+        "latency_s": 47.87
+      },
+      "extracted_sql": "WITH standardized_files AS (\n    SELECT \n        pm.cell_id,\n        c.site_id,\n        s.district,\n        c.technology,\n        pm.collected_at_utc,\n        pm.call_attempts,\n        pm.call_setup_success,\n        pm.call_drops,\n        CASE WHEN ncc.clock_mode = 'UTC' \n             THEN pm.ne_period_start + INTERVAL 2 HOUR\n             ELSE pm.ne_period_start \n        END AS period_start_local\n    FROM pm_cell_15min pm\n    JOIN cells c \n      ON pm.cell_id = c.cell_id\n    JOIN sites s \n      ON c.site_id = s.site_id\n    JOIN ne_clock_config ncc \n      ON c.site_id = ncc.site_id \n     AND pm.collected_at_utc >= ncc.valid_from_utc \n     AND (pm.collected_at_utc < ncc.valid_to_utc OR ncc.valid_to_utc IS NULL)\n    WHERE c.technology IN ('2G', '3G')\n),\ndedup_files AS (\n    SELECT \n        district,\n        technology,\n        call_attempts,\n        call_setup_success,\n        call_drops\n    FROM (\n        SELECT \n            *,\n            ROW_NUMBER() OVER (\n                PARTITION BY cell_id, period_start_local \n                ORDER BY collected_at_utc DESC\n            ) as rn\n        FROM standardized_files\n    )\n    WHERE rn = 1\n      AND CAST(period_start_local AS DATE) = DATE '2026-10-27'\n)\nSELECT \n    district,\n    technology,\n    ROUND(100.0 * SUM(call_setup_success) / NULLIF(SUM(call_attempts), 0), 2) AS cssr_pct,\n    ROUND(100.0 * SUM(call_drops) / NULLIF(SUM(call_setup_success), 0), 2) AS cdr_pct\nFROM dedup_files\nGROUP BY \n    district, \n    technology;",
+      "grade": {
+        "passed": true,
+        "score": 1.0,
+        "matched": 16,
+        "expected_rows": 16,
+        "returned_rows": 16,
+        "problems": []
+      },
+      "truncated": false
+    }
+  ],
+  "api_error": null,
+  "timestamp_utc": "2026-11-01T20:56:26+00:00",
+  "prompt_file": "prompts/T01_voice_kpis.txt"
+}

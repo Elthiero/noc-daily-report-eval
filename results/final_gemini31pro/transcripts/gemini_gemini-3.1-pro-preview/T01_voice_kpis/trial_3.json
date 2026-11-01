@@ -1,0 +1,63 @@
+{
+  "model": "gemini:gemini-3.1-pro-preview",
+  "task": "T01_voice_kpis",
+  "trial": 3,
+  "passed": true,
+  "score": 1.0,
+  "attempts_used": 1,
+  "first_attempt_passed": true,
+  "truncated_attempts": 0,
+  "grade": {
+    "passed": true,
+    "score": 1.0,
+    "matched": 16,
+    "expected_rows": 16,
+    "returned_rows": 16,
+    "problems": []
+  },
+  "extracted_sql": "WITH deduplicated_pm AS (\n    SELECT \n        s.district,\n        c.technology,\n        p.call_attempts,\n        p.call_setup_success,\n        p.call_drops,\n        -- Standardize the start time to Kigali local time (UTC+2) to identify true chronological periods\n        CASE ncc.clock_mode \n            WHEN 'UTC' THEN p.ne_period_start + INTERVAL 2 HOUR\n            WHEN 'LOCAL' THEN p.ne_period_start\n        END AS kigali_local_start\n    FROM pm_cell_15min p\n    JOIN cells c \n        ON p.cell_id = c.cell_id\n    JOIN sites s \n        ON c.site_id = s.site_id\n    -- The clock mode applied to a file is the one valid at the moment of file collection\n    JOIN ne_clock_config ncc \n        ON c.site_id = ncc.site_id\n       AND p.collected_at_utc >= ncc.valid_from_utc\n       AND (p.collected_at_utc < ncc.valid_to_utc OR ncc.valid_to_utc IS NULL)\n    WHERE c.technology IN ('2G', '3G')\n    -- Deduplicate files that cover the same cell and real-world 15-minute period\n    QUALIFY ROW_NUMBER() OVER (\n        PARTITION BY \n            p.cell_id, \n            CASE ncc.clock_mode \n                WHEN 'UTC' THEN p.ne_period_start + INTERVAL 2 HOUR\n                WHEN 'LOCAL' THEN p.ne_period_start\n            END\n        ORDER BY p.collected_at_utc DESC\n    ) = 1\n)\nSELECT \n    district,\n    technology,\n    ROUND(CAST(100.0 AS DOUBLE) * SUM(call_setup_success) / NULLIF(SUM(call_attempts), 0), 2) AS cssr_pct,\n    ROUND(CAST(100.0 AS DOUBLE) * SUM(call_drops) / NULLIF(SUM(call_setup_success), 0), 2) AS cdr_pct\nFROM deduplicated_pm\n-- Filter for periods falling logically on the report date\nWHERE CAST(kigali_local_start AS DATE) = DATE '2026-10-27'\nGROUP BY \n    district, \n    technology;",
+  "response": {
+    "content": "To generate the voice KPI report, we need to apply several business rules from the data dictionary:\n1. **Clock Mode & Real Time:** The network element's clock might be in `UTC` or `LOCAL` (Kigali time, UTC+2) at the moment a file is collected. We need to normalize `ne_period_start` into Kigali local time so we can properly identify the report day and group files that cover the exact same 15-minute real-world period.\n2. **Re-collection (Deduplication):** A 15-minute period for a cell might be collected multiple times. We must deduplicate these files by picking the one with the most recent `collected_at_utc`.\n3. **KPI Calculation:** We only compute CSSR and CDR for `2G` and `3G` technologies (excluding 4G which lacks voice counters in this export).\n\nHere is the DuckDB SQL statement to produce the required report:\n\n```sql\nWITH deduplicated_pm AS (\n    SELECT \n        s.district,\n        c.technology,\n        p.call_attempts,\n        p.call_setup_success,\n        p.call_drops,\n        -- Standardize the start time to Kigali local time (UTC+2) to identify true chronological periods\n        CASE ncc.clock_mode \n            WHEN 'UTC' THEN p.ne_period_start + INTERVAL 2 HOUR\n            WHEN 'LOCAL' THEN p.ne_period_start\n        END AS kigali_local_start\n    FROM pm_cell_15min p\n    JOIN cells c \n        ON p.cell_id = c.cell_id\n    JOIN sites s \n        ON c.site_id = s.site_id\n    -- The clock mode applied to a file is the one valid at the moment of file collection\n    JOIN ne_clock_config ncc \n        ON c.site_id = ncc.site_id\n       AND p.collected_at_utc >= ncc.valid_from_utc\n       AND (p.collected_at_utc < ncc.valid_to_utc OR ncc.valid_to_utc IS NULL)\n    WHERE c.technology IN ('2G', '3G')\n    -- Deduplicate files that cover the same cell and real-world 15-minute period\n    QUALIFY ROW_NUMBER() OVER (\n        PARTITION BY \n            p.cell_id, \n            CASE ncc.clock_mode \n                WHEN 'UTC' THEN p.ne_period_start + INTERVAL 2 HOUR\n                WHEN 'LOCAL' THEN p.ne_period_start\n            END\n        ORDER BY p.collected_at_utc DESC\n    ) = 1\n)\nSELECT \n    district,\n    technology,\n    ROUND(CAST(100.0 AS DOUBLE) * SUM(call_setup_success) / NULLIF(SUM(call_attempts), 0), 2) AS cssr_pct,\n    ROUND(CAST(100.0 AS DOUBLE) * SUM(call_drops) / NULLIF(SUM(call_setup_success), 0), 2) AS cdr_pct\nFROM deduplicated_pm\n-- Filter for periods falling logically on the report date\nWHERE CAST(kigali_local_start AS DATE) = DATE '2026-10-27'\nGROUP BY \n    district, \n    technology;\n```",
+    "reasoning": null,
+    "finish_reason": "stop",
+    "model_reported": "gemini-3.1-pro-preview",
+    "usage": {
+      "completion_tokens": 769,
+      "prompt_tokens": 4040,
+      "total_tokens": 11602
+    },
+    "cost_usd": 0.098824,
+    "latency_s": 55.05
+  },
+  "attempts": [
+    {
+      "attempt": 1,
+      "response": {
+        "content": "To generate the voice KPI report, we need to apply several business rules from the data dictionary:\n1. **Clock Mode & Real Time:** The network element's clock might be in `UTC` or `LOCAL` (Kigali time, UTC+2) at the moment a file is collected. We need to normalize `ne_period_start` into Kigali local time so we can properly identify the report day and group files that cover the exact same 15-minute real-world period.\n2. **Re-collection (Deduplication):** A 15-minute period for a cell might be collected multiple times. We must deduplicate these files by picking the one with the most recent `collected_at_utc`.\n3. **KPI Calculation:** We only compute CSSR and CDR for `2G` and `3G` technologies (excluding 4G which lacks voice counters in this export).\n\nHere is the DuckDB SQL statement to produce the required report:\n\n```sql\nWITH deduplicated_pm AS (\n    SELECT \n        s.district,\n        c.technology,\n        p.call_attempts,\n        p.call_setup_success,\n        p.call_drops,\n        -- Standardize the start time to Kigali local time (UTC+2) to identify true chronological periods\n        CASE ncc.clock_mode \n            WHEN 'UTC' THEN p.ne_period_start + INTERVAL 2 HOUR\n            WHEN 'LOCAL' THEN p.ne_period_start\n        END AS kigali_local_start\n    FROM pm_cell_15min p\n    JOIN cells c \n        ON p.cell_id = c.cell_id\n    JOIN sites s \n        ON c.site_id = s.site_id\n    -- The clock mode applied to a file is the one valid at the moment of file collection\n    JOIN ne_clock_config ncc \n        ON c.site_id = ncc.site_id\n       AND p.collected_at_utc >= ncc.valid_from_utc\n       AND (p.collected_at_utc < ncc.valid_to_utc OR ncc.valid_to_utc IS NULL)\n    WHERE c.technology IN ('2G', '3G')\n    -- Deduplicate files that cover the same cell and real-world 15-minute period\n    QUALIFY ROW_NUMBER() OVER (\n        PARTITION BY \n            p.cell_id, \n            CASE ncc.clock_mode \n                WHEN 'UTC' THEN p.ne_period_start + INTERVAL 2 HOUR\n                WHEN 'LOCAL' THEN p.ne_period_start\n            END\n        ORDER BY p.collected_at_utc DESC\n    ) = 1\n)\nSELECT \n    district,\n    technology,\n    ROUND(CAST(100.0 AS DOUBLE) * SUM(call_setup_success) / NULLIF(SUM(call_attempts), 0), 2) AS cssr_pct,\n    ROUND(CAST(100.0 AS DOUBLE) * SUM(call_drops) / NULLIF(SUM(call_setup_success), 0), 2) AS cdr_pct\nFROM deduplicated_pm\n-- Filter for periods falling logically on the report date\nWHERE CAST(kigali_local_start AS DATE) = DATE '2026-10-27'\nGROUP BY \n    district, \n    technology;\n```",
+        "reasoning": null,
+        "finish_reason": "stop",
+        "model_reported": "gemini-3.1-pro-preview",
+        "usage": {
+          "completion_tokens": 769,
+          "prompt_tokens": 4040,
+          "total_tokens": 11602
+        },
+        "cost_usd": 0.098824,
+        "latency_s": 55.05
+      },
+      "extracted_sql": "WITH deduplicated_pm AS (\n    SELECT \n        s.district,\n        c.technology,\n        p.call_attempts,\n        p.call_setup_success,\n        p.call_drops,\n        -- Standardize the start time to Kigali local time (UTC+2) to identify true chronological periods\n        CASE ncc.clock_mode \n            WHEN 'UTC' THEN p.ne_period_start + INTERVAL 2 HOUR\n            WHEN 'LOCAL' THEN p.ne_period_start\n        END AS kigali_local_start\n    FROM pm_cell_15min p\n    JOIN cells c \n        ON p.cell_id = c.cell_id\n    JOIN sites s \n        ON c.site_id = s.site_id\n    -- The clock mode applied to a file is the one valid at the moment of file collection\n    JOIN ne_clock_config ncc \n        ON c.site_id = ncc.site_id\n       AND p.collected_at_utc >= ncc.valid_from_utc\n       AND (p.collected_at_utc < ncc.valid_to_utc OR ncc.valid_to_utc IS NULL)\n    WHERE c.technology IN ('2G', '3G')\n    -- Deduplicate files that cover the same cell and real-world 15-minute period\n    QUALIFY ROW_NUMBER() OVER (\n        PARTITION BY \n            p.cell_id, \n            CASE ncc.clock_mode \n                WHEN 'UTC' THEN p.ne_period_start + INTERVAL 2 HOUR\n                WHEN 'LOCAL' THEN p.ne_period_start\n            END\n        ORDER BY p.collected_at_utc DESC\n    ) = 1\n)\nSELECT \n    district,\n    technology,\n    ROUND(CAST(100.0 AS DOUBLE) * SUM(call_setup_success) / NULLIF(SUM(call_attempts), 0), 2) AS cssr_pct,\n    ROUND(CAST(100.0 AS DOUBLE) * SUM(call_drops) / NULLIF(SUM(call_setup_success), 0), 2) AS cdr_pct\nFROM deduplicated_pm\n-- Filter for periods falling logically on the report date\nWHERE CAST(kigali_local_start AS DATE) = DATE '2026-10-27'\nGROUP BY \n    district, \n    technology;",
+      "grade": {
+        "passed": true,
+        "score": 1.0,
+        "matched": 16,
+        "expected_rows": 16,
+        "returned_rows": 16,
+        "problems": []
+      },
+      "truncated": false
+    }
+  ],
+  "api_error": null,
+  "timestamp_utc": "2026-11-01T23:02:55+00:00",
+  "prompt_file": "prompts/T01_voice_kpis.txt"
+}

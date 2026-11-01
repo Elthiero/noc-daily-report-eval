@@ -1,0 +1,63 @@
+{
+  "model": "gemini:gemini-3.1-pro-preview",
+  "task": "T07_generator_run_hours",
+  "trial": 3,
+  "passed": true,
+  "score": 1.0,
+  "attempts_used": 1,
+  "first_attempt_passed": true,
+  "truncated_attempts": 0,
+  "grade": {
+    "passed": true,
+    "score": 1.0,
+    "matched": 18,
+    "expected_rows": 18,
+    "returned_rows": 18,
+    "problems": []
+  },
+  "extracted_sql": "WITH report_day_readings AS (\n    SELECT \n        site_id, \n        reading_ts_utc, \n        MAX(run_hours_meter) AS meter\n    FROM genset_readings\n    WHERE reading_ts_utc >= TIMESTAMP '2026-10-26 22:00:00' \n      AND reading_ts_utc <= TIMESTAMP '2026-10-27 22:00:00'\n      AND run_hours_meter IS NOT NULL\n    GROUP BY site_id, reading_ts_utc\n),\nreading_diffs AS (\n    SELECT \n        site_id,\n        meter,\n        LAG(meter) OVER (PARTITION BY site_id ORDER BY reading_ts_utc) AS prev_meter\n    FROM report_day_readings\n),\nsite_run_hours AS (\n    SELECT \n        site_id,\n        SUM(\n            CASE \n                WHEN prev_meter IS NULL THEN 0.0\n                WHEN meter < prev_meter THEN meter\n                ELSE meter - prev_meter \n            END\n        ) AS total_run_hours\n    FROM reading_diffs\n    GROUP BY site_id\n)\nSELECT \n    s.site_id,\n    ROUND(COALESCE(rh.total_run_hours, 0.0), 2) AS run_hours\nFROM sites s\nLEFT JOIN site_run_hours rh ON s.site_id = rh.site_id\nWHERE s.power_type = 'GRID_GEN';",
+  "response": {
+    "content": "To calculate the generator run hours for the report day, we need to track the differences between consecutive cumulative meter readings for each `GRID_GEN` site during the day. \n\nHere is the reasoning for the logic used in the query:\n1. **Time Boundaries:** The report day is `2026-10-27` in Kigali local time (UTC+2). We must adjust the boundaries to UTC, which means the report day spans from `2026-10-26 22:00:00` UTC to `2026-10-27 22:00:00` UTC.\n2. **Handling Duplicates:** Given that some readings were \"polled twice\", we aggregate using `MAX()` and group by `site_id` and `reading_ts_utc` to ensure a clean sequence of unique timestamps.\n3. **Calculating Run Time:** We employ the `LAG()` window function to obtain the previous reading and find the difference.\n4. **Meter Replacement (R1):** If the cumulative reading drops (i.e., the current reading is lower than the previous one), a meter replacement occurred. In this scenario, the run time between the readings is exactly the later reading. \n5. **No Usage Fallback:** We apply a `LEFT JOIN` from the `sites` table, limiting strictly to `power_type = 'GRID_GEN'`. Sites with no generator readings inside the reporting interval will smoothly fall back to `0.0` using `COALESCE`.\n\n```sql\nWITH report_day_readings AS (\n    SELECT \n        site_id, \n        reading_ts_utc, \n        MAX(run_hours_meter) AS meter\n    FROM genset_readings\n    WHERE reading_ts_utc >= TIMESTAMP '2026-10-26 22:00:00' \n      AND reading_ts_utc <= TIMESTAMP '2026-10-27 22:00:00'\n      AND run_hours_meter IS NOT NULL\n    GROUP BY site_id, reading_ts_utc\n),\nreading_diffs AS (\n    SELECT \n        site_id,\n        meter,\n        LAG(meter) OVER (PARTITION BY site_id ORDER BY reading_ts_utc) AS prev_meter\n    FROM report_day_readings\n),\nsite_run_hours AS (\n    SELECT \n        site_id,\n        SUM(\n            CASE \n                WHEN prev_meter IS NULL THEN 0.0\n                WHEN meter < prev_meter THEN meter\n                ELSE meter - prev_meter \n            END\n        ) AS total_run_hours\n    FROM reading_diffs\n    GROUP BY site_id\n)\nSELECT \n    s.site_id,\n    ROUND(COALESCE(rh.total_run_hours, 0.0), 2) AS run_hours\nFROM sites s\nLEFT JOIN site_run_hours rh ON s.site_id = rh.site_id\nWHERE s.power_type = 'GRID_GEN';\n```",
+    "reasoning": null,
+    "finish_reason": "stop",
+    "model_reported": "gemini-3.1-pro-preview",
+    "usage": {
+      "completion_tokens": 696,
+      "prompt_tokens": 3993,
+      "total_tokens": 10871
+    },
+    "cost_usd": 0.090522,
+    "latency_s": 39.01
+  },
+  "attempts": [
+    {
+      "attempt": 1,
+      "response": {
+        "content": "To calculate the generator run hours for the report day, we need to track the differences between consecutive cumulative meter readings for each `GRID_GEN` site during the day. \n\nHere is the reasoning for the logic used in the query:\n1. **Time Boundaries:** The report day is `2026-10-27` in Kigali local time (UTC+2). We must adjust the boundaries to UTC, which means the report day spans from `2026-10-26 22:00:00` UTC to `2026-10-27 22:00:00` UTC.\n2. **Handling Duplicates:** Given that some readings were \"polled twice\", we aggregate using `MAX()` and group by `site_id` and `reading_ts_utc` to ensure a clean sequence of unique timestamps.\n3. **Calculating Run Time:** We employ the `LAG()` window function to obtain the previous reading and find the difference.\n4. **Meter Replacement (R1):** If the cumulative reading drops (i.e., the current reading is lower than the previous one), a meter replacement occurred. In this scenario, the run time between the readings is exactly the later reading. \n5. **No Usage Fallback:** We apply a `LEFT JOIN` from the `sites` table, limiting strictly to `power_type = 'GRID_GEN'`. Sites with no generator readings inside the reporting interval will smoothly fall back to `0.0` using `COALESCE`.\n\n```sql\nWITH report_day_readings AS (\n    SELECT \n        site_id, \n        reading_ts_utc, \n        MAX(run_hours_meter) AS meter\n    FROM genset_readings\n    WHERE reading_ts_utc >= TIMESTAMP '2026-10-26 22:00:00' \n      AND reading_ts_utc <= TIMESTAMP '2026-10-27 22:00:00'\n      AND run_hours_meter IS NOT NULL\n    GROUP BY site_id, reading_ts_utc\n),\nreading_diffs AS (\n    SELECT \n        site_id,\n        meter,\n        LAG(meter) OVER (PARTITION BY site_id ORDER BY reading_ts_utc) AS prev_meter\n    FROM report_day_readings\n),\nsite_run_hours AS (\n    SELECT \n        site_id,\n        SUM(\n            CASE \n                WHEN prev_meter IS NULL THEN 0.0\n                WHEN meter < prev_meter THEN meter\n                ELSE meter - prev_meter \n            END\n        ) AS total_run_hours\n    FROM reading_diffs\n    GROUP BY site_id\n)\nSELECT \n    s.site_id,\n    ROUND(COALESCE(rh.total_run_hours, 0.0), 2) AS run_hours\nFROM sites s\nLEFT JOIN site_run_hours rh ON s.site_id = rh.site_id\nWHERE s.power_type = 'GRID_GEN';\n```",
+        "reasoning": null,
+        "finish_reason": "stop",
+        "model_reported": "gemini-3.1-pro-preview",
+        "usage": {
+          "completion_tokens": 696,
+          "prompt_tokens": 3993,
+          "total_tokens": 10871
+        },
+        "cost_usd": 0.090522,
+        "latency_s": 39.01
+      },
+      "extracted_sql": "WITH report_day_readings AS (\n    SELECT \n        site_id, \n        reading_ts_utc, \n        MAX(run_hours_meter) AS meter\n    FROM genset_readings\n    WHERE reading_ts_utc >= TIMESTAMP '2026-10-26 22:00:00' \n      AND reading_ts_utc <= TIMESTAMP '2026-10-27 22:00:00'\n      AND run_hours_meter IS NOT NULL\n    GROUP BY site_id, reading_ts_utc\n),\nreading_diffs AS (\n    SELECT \n        site_id,\n        meter,\n        LAG(meter) OVER (PARTITION BY site_id ORDER BY reading_ts_utc) AS prev_meter\n    FROM report_day_readings\n),\nsite_run_hours AS (\n    SELECT \n        site_id,\n        SUM(\n            CASE \n                WHEN prev_meter IS NULL THEN 0.0\n                WHEN meter < prev_meter THEN meter\n                ELSE meter - prev_meter \n            END\n        ) AS total_run_hours\n    FROM reading_diffs\n    GROUP BY site_id\n)\nSELECT \n    s.site_id,\n    ROUND(COALESCE(rh.total_run_hours, 0.0), 2) AS run_hours\nFROM sites s\nLEFT JOIN site_run_hours rh ON s.site_id = rh.site_id\nWHERE s.power_type = 'GRID_GEN';",
+      "grade": {
+        "passed": true,
+        "score": 1.0,
+        "matched": 18,
+        "expected_rows": 18,
+        "returned_rows": 18,
+        "problems": []
+      },
+      "truncated": false
+    }
+  ],
+  "api_error": null,
+  "timestamp_utc": "2026-11-01T23:08:01+00:00",
+  "prompt_file": "prompts/T07_generator_run_hours.txt"
+}

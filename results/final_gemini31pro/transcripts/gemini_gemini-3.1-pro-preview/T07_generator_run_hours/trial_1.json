@@ -1,0 +1,63 @@
+{
+  "model": "gemini:gemini-3.1-pro-preview",
+  "task": "T07_generator_run_hours",
+  "trial": 1,
+  "passed": true,
+  "score": 1.0,
+  "attempts_used": 1,
+  "first_attempt_passed": true,
+  "truncated_attempts": 0,
+  "grade": {
+    "passed": true,
+    "score": 1.0,
+    "matched": 18,
+    "expected_rows": 18,
+    "returned_rows": 18,
+    "problems": []
+  },
+  "extracted_sql": "WITH deduplicated_readings AS (\n    SELECT \n        site_id, \n        reading_ts_utc, \n        MAX(run_hours_meter) AS meter_value\n    FROM genset_readings\n    WHERE reading_ts_utc >= TIMESTAMP '2026-10-26 22:00:00'\n      AND reading_ts_utc <= TIMESTAMP '2026-10-27 22:00:00'\n    GROUP BY site_id, reading_ts_utc\n),\nreadings_with_lag AS (\n    SELECT \n        site_id,\n        meter_value,\n        LAG(meter_value) OVER (PARTITION BY site_id ORDER BY reading_ts_utc) AS prev_value\n    FROM deduplicated_readings\n),\nsite_run_hours AS (\n    SELECT \n        site_id,\n        SUM(\n            CASE \n                WHEN prev_value IS NULL THEN 0\n                WHEN meter_value < prev_value THEN meter_value\n                ELSE meter_value - prev_value\n            END\n        ) AS run_hours\n    FROM readings_with_lag\n    GROUP BY site_id\n)\nSELECT \n    s.site_id,\n    ROUND(COALESCE(r.run_hours, 0.0), 2) AS run_hours\nFROM sites s\nLEFT JOIN site_run_hours r \n    ON s.site_id = r.site_id\nWHERE s.power_type = 'GRID_GEN';",
+  "response": {
+    "content": "To calculate the generator run hours for the report day, we need to focus on the `genset_readings` within the exact bounds of the report day. \n\nThe report day is **2026-10-27** in Kigali local time (UTC+2). We first translate this into UTC:\n- Start of the report day: `2026-10-27 00:00:00` Local = `2026-10-26 22:00:00` UTC\n- End of the report day: `2026-10-28 00:00:00` Local = `2026-10-27 22:00:00` UTC\n\nUsing these bounds, we look at all reading intervals for a site. Per the business rules, if an hourly poll is received multiple times, we can safely deduplicate it using `MAX()`. For any consecutive reading available, we assess the run time delta:\n- If the current meter reading is greater than or equal to the previous reading, the run time delta is simply `current - previous`.\n- If the current meter reading is less than the previous reading (which signifies the meter was replaced and started at 0), the run time delta is exactly the current reading.\n\nFinally, we sum these deltas for each `GRID_GEN` site and ensure that sites without any readings (where the generator simply didn't run and therefore lacks delta data) correctly default to 0.\n\n```sql\nWITH deduplicated_readings AS (\n    SELECT \n        site_id, \n        reading_ts_utc, \n        MAX(run_hours_meter) AS meter_value\n    FROM genset_readings\n    WHERE reading_ts_utc >= TIMESTAMP '2026-10-26 22:00:00'\n      AND reading_ts_utc <= TIMESTAMP '2026-10-27 22:00:00'\n    GROUP BY site_id, reading_ts_utc\n),\nreadings_with_lag AS (\n    SELECT \n        site_id,\n        meter_value,\n        LAG(meter_value) OVER (PARTITION BY site_id ORDER BY reading_ts_utc) AS prev_value\n    FROM deduplicated_readings\n),\nsite_run_hours AS (\n    SELECT \n        site_id,\n        SUM(\n            CASE \n                WHEN prev_value IS NULL THEN 0\n                WHEN meter_value < prev_value THEN meter_value\n                ELSE meter_value - prev_value\n            END\n        ) AS run_hours\n    FROM readings_with_lag\n    GROUP BY site_id\n)\nSELECT \n    s.site_id,\n    ROUND(COALESCE(r.run_hours, 0.0), 2) AS run_hours\nFROM sites s\nLEFT JOIN site_run_hours r \n    ON s.site_id = r.site_id\nWHERE s.power_type = 'GRID_GEN';\n```",
+    "reasoning": null,
+    "finish_reason": "stop",
+    "model_reported": "gemini-3.1-pro-preview",
+    "usage": {
+      "completion_tokens": 696,
+      "prompt_tokens": 3993,
+      "total_tokens": 12405
+    },
+    "cost_usd": 0.016338,
+    "latency_s": 56.8
+  },
+  "attempts": [
+    {
+      "attempt": 1,
+      "response": {
+        "content": "To calculate the generator run hours for the report day, we need to focus on the `genset_readings` within the exact bounds of the report day. \n\nThe report day is **2026-10-27** in Kigali local time (UTC+2). We first translate this into UTC:\n- Start of the report day: `2026-10-27 00:00:00` Local = `2026-10-26 22:00:00` UTC\n- End of the report day: `2026-10-28 00:00:00` Local = `2026-10-27 22:00:00` UTC\n\nUsing these bounds, we look at all reading intervals for a site. Per the business rules, if an hourly poll is received multiple times, we can safely deduplicate it using `MAX()`. For any consecutive reading available, we assess the run time delta:\n- If the current meter reading is greater than or equal to the previous reading, the run time delta is simply `current - previous`.\n- If the current meter reading is less than the previous reading (which signifies the meter was replaced and started at 0), the run time delta is exactly the current reading.\n\nFinally, we sum these deltas for each `GRID_GEN` site and ensure that sites without any readings (where the generator simply didn't run and therefore lacks delta data) correctly default to 0.\n\n```sql\nWITH deduplicated_readings AS (\n    SELECT \n        site_id, \n        reading_ts_utc, \n        MAX(run_hours_meter) AS meter_value\n    FROM genset_readings\n    WHERE reading_ts_utc >= TIMESTAMP '2026-10-26 22:00:00'\n      AND reading_ts_utc <= TIMESTAMP '2026-10-27 22:00:00'\n    GROUP BY site_id, reading_ts_utc\n),\nreadings_with_lag AS (\n    SELECT \n        site_id,\n        meter_value,\n        LAG(meter_value) OVER (PARTITION BY site_id ORDER BY reading_ts_utc) AS prev_value\n    FROM deduplicated_readings\n),\nsite_run_hours AS (\n    SELECT \n        site_id,\n        SUM(\n            CASE \n                WHEN prev_value IS NULL THEN 0\n                WHEN meter_value < prev_value THEN meter_value\n                ELSE meter_value - prev_value\n            END\n        ) AS run_hours\n    FROM readings_with_lag\n    GROUP BY site_id\n)\nSELECT \n    s.site_id,\n    ROUND(COALESCE(r.run_hours, 0.0), 2) AS run_hours\nFROM sites s\nLEFT JOIN site_run_hours r \n    ON s.site_id = r.site_id\nWHERE s.power_type = 'GRID_GEN';\n```",
+        "reasoning": null,
+        "finish_reason": "stop",
+        "model_reported": "gemini-3.1-pro-preview",
+        "usage": {
+          "completion_tokens": 696,
+          "prompt_tokens": 3993,
+          "total_tokens": 12405
+        },
+        "cost_usd": 0.016338,
+        "latency_s": 56.8
+      },
+      "extracted_sql": "WITH deduplicated_readings AS (\n    SELECT \n        site_id, \n        reading_ts_utc, \n        MAX(run_hours_meter) AS meter_value\n    FROM genset_readings\n    WHERE reading_ts_utc >= TIMESTAMP '2026-10-26 22:00:00'\n      AND reading_ts_utc <= TIMESTAMP '2026-10-27 22:00:00'\n    GROUP BY site_id, reading_ts_utc\n),\nreadings_with_lag AS (\n    SELECT \n        site_id,\n        meter_value,\n        LAG(meter_value) OVER (PARTITION BY site_id ORDER BY reading_ts_utc) AS prev_value\n    FROM deduplicated_readings\n),\nsite_run_hours AS (\n    SELECT \n        site_id,\n        SUM(\n            CASE \n                WHEN prev_value IS NULL THEN 0\n                WHEN meter_value < prev_value THEN meter_value\n                ELSE meter_value - prev_value\n            END\n        ) AS run_hours\n    FROM readings_with_lag\n    GROUP BY site_id\n)\nSELECT \n    s.site_id,\n    ROUND(COALESCE(r.run_hours, 0.0), 2) AS run_hours\nFROM sites s\nLEFT JOIN site_run_hours r \n    ON s.site_id = r.site_id\nWHERE s.power_type = 'GRID_GEN';",
+      "grade": {
+        "passed": true,
+        "score": 1.0,
+        "matched": 18,
+        "expected_rows": 18,
+        "returned_rows": 18,
+        "problems": []
+      },
+      "truncated": false
+    }
+  ],
+  "api_error": null,
+  "timestamp_utc": "2026-11-01T20:58:51+00:00",
+  "prompt_file": "prompts/T07_generator_run_hours.txt"
+}

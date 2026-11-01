@@ -1,0 +1,63 @@
+{
+  "model": "gemini:gemini-3.1-pro-preview",
+  "task": "T07_generator_run_hours",
+  "trial": 2,
+  "passed": true,
+  "score": 1.0,
+  "attempts_used": 1,
+  "first_attempt_passed": true,
+  "truncated_attempts": 0,
+  "grade": {
+    "passed": true,
+    "score": 1.0,
+    "matched": 18,
+    "expected_rows": 18,
+    "returned_rows": 18,
+    "problems": []
+  },
+  "extracted_sql": "WITH deduplicated AS (\n    SELECT \n        site_id, \n        reading_ts_utc, \n        MAX(run_hours_meter) AS run_hours_meter\n    FROM genset_readings\n    WHERE reading_ts_utc >= TIMESTAMP '2026-10-26 22:00:00'\n      AND reading_ts_utc <= TIMESTAMP '2026-10-27 22:00:00'\n    GROUP BY site_id, reading_ts_utc\n),\ndifferences AS (\n    SELECT \n        site_id,\n        run_hours_meter,\n        LAG(run_hours_meter) OVER (PARTITION BY site_id ORDER BY reading_ts_utc) AS prev_meter\n    FROM deduplicated\n)\nSELECT \n    s.site_id,\n    ROUND(\n        COALESCE(\n            SUM(\n                CASE \n                    WHEN d.prev_meter IS NULL THEN 0\n                    WHEN d.run_hours_meter < d.prev_meter THEN d.run_hours_meter\n                    ELSE d.run_hours_meter - d.prev_meter\n                END\n            ), 0\n        ), 2\n    ) AS run_hours\nFROM sites s\nLEFT JOIN differences d \n    ON s.site_id = d.site_id\nWHERE s.power_type = 'GRID_GEN'\nGROUP BY s.site_id;",
+  "response": {
+    "content": "To calculate the generator run hours for the report day, we need to sum the incremental differences between consecutive hourly meter readings within the report day boundaries. \n\n### Business Rules Applied\n1. **Time Window**: The report day is 2026-10-27 in Kigali local time (UTC+2 all year). The bounds in UTC are from `2026-10-26 22:00:00` to `2026-10-27 22:00:00`.\n2. **Double Polling**: We deduplicate identical timestamps per site by grouping and selecting the `MAX(run_hours_meter)` to guarantee a clean sequence.\n3. **Run Time / Replacements**: We evaluate the run time elapsed from step to step using the `LAG()` window function. A standard step computes `current_reading - previous_reading`. If a meter is replaced, the current reading will be lower than the previous one, in which case the rule explicitly states that the step's run time is exactly the later (current) reading.\n4. **All GRID_GEN Sites**: A `LEFT JOIN` from the `sites` table ensures every `GRID_GEN` site is included. Sites with no readings or no valid intervals evaluate to 0 run hours.\n\n### DuckDB SQL Query\n\n```sql\nWITH deduplicated AS (\n    SELECT \n        site_id, \n        reading_ts_utc, \n        MAX(run_hours_meter) AS run_hours_meter\n    FROM genset_readings\n    WHERE reading_ts_utc >= TIMESTAMP '2026-10-26 22:00:00'\n      AND reading_ts_utc <= TIMESTAMP '2026-10-27 22:00:00'\n    GROUP BY site_id, reading_ts_utc\n),\ndifferences AS (\n    SELECT \n        site_id,\n        run_hours_meter,\n        LAG(run_hours_meter) OVER (PARTITION BY site_id ORDER BY reading_ts_utc) AS prev_meter\n    FROM deduplicated\n)\nSELECT \n    s.site_id,\n    ROUND(\n        COALESCE(\n            SUM(\n                CASE \n                    WHEN d.prev_meter IS NULL THEN 0\n                    WHEN d.run_hours_meter < d.prev_meter THEN d.run_hours_meter\n                    ELSE d.run_hours_meter - d.prev_meter\n                END\n            ), 0\n        ), 2\n    ) AS run_hours\nFROM sites s\nLEFT JOIN differences d \n    ON s.site_id = d.site_id\nWHERE s.power_type = 'GRID_GEN'\nGROUP BY s.site_id;\n```",
+    "reasoning": null,
+    "finish_reason": "stop",
+    "model_reported": "gemini-3.1-pro-preview",
+    "usage": {
+      "completion_tokens": 626,
+      "prompt_tokens": 3993,
+      "total_tokens": 12689
+    },
+    "cost_usd": 0.015498,
+    "latency_s": 58.72
+  },
+  "attempts": [
+    {
+      "attempt": 1,
+      "response": {
+        "content": "To calculate the generator run hours for the report day, we need to sum the incremental differences between consecutive hourly meter readings within the report day boundaries. \n\n### Business Rules Applied\n1. **Time Window**: The report day is 2026-10-27 in Kigali local time (UTC+2 all year). The bounds in UTC are from `2026-10-26 22:00:00` to `2026-10-27 22:00:00`.\n2. **Double Polling**: We deduplicate identical timestamps per site by grouping and selecting the `MAX(run_hours_meter)` to guarantee a clean sequence.\n3. **Run Time / Replacements**: We evaluate the run time elapsed from step to step using the `LAG()` window function. A standard step computes `current_reading - previous_reading`. If a meter is replaced, the current reading will be lower than the previous one, in which case the rule explicitly states that the step's run time is exactly the later (current) reading.\n4. **All GRID_GEN Sites**: A `LEFT JOIN` from the `sites` table ensures every `GRID_GEN` site is included. Sites with no readings or no valid intervals evaluate to 0 run hours.\n\n### DuckDB SQL Query\n\n```sql\nWITH deduplicated AS (\n    SELECT \n        site_id, \n        reading_ts_utc, \n        MAX(run_hours_meter) AS run_hours_meter\n    FROM genset_readings\n    WHERE reading_ts_utc >= TIMESTAMP '2026-10-26 22:00:00'\n      AND reading_ts_utc <= TIMESTAMP '2026-10-27 22:00:00'\n    GROUP BY site_id, reading_ts_utc\n),\ndifferences AS (\n    SELECT \n        site_id,\n        run_hours_meter,\n        LAG(run_hours_meter) OVER (PARTITION BY site_id ORDER BY reading_ts_utc) AS prev_meter\n    FROM deduplicated\n)\nSELECT \n    s.site_id,\n    ROUND(\n        COALESCE(\n            SUM(\n                CASE \n                    WHEN d.prev_meter IS NULL THEN 0\n                    WHEN d.run_hours_meter < d.prev_meter THEN d.run_hours_meter\n                    ELSE d.run_hours_meter - d.prev_meter\n                END\n            ), 0\n        ), 2\n    ) AS run_hours\nFROM sites s\nLEFT JOIN differences d \n    ON s.site_id = d.site_id\nWHERE s.power_type = 'GRID_GEN'\nGROUP BY s.site_id;\n```",
+        "reasoning": null,
+        "finish_reason": "stop",
+        "model_reported": "gemini-3.1-pro-preview",
+        "usage": {
+          "completion_tokens": 626,
+          "prompt_tokens": 3993,
+          "total_tokens": 12689
+        },
+        "cost_usd": 0.015498,
+        "latency_s": 58.72
+      },
+      "extracted_sql": "WITH deduplicated AS (\n    SELECT \n        site_id, \n        reading_ts_utc, \n        MAX(run_hours_meter) AS run_hours_meter\n    FROM genset_readings\n    WHERE reading_ts_utc >= TIMESTAMP '2026-10-26 22:00:00'\n      AND reading_ts_utc <= TIMESTAMP '2026-10-27 22:00:00'\n    GROUP BY site_id, reading_ts_utc\n),\ndifferences AS (\n    SELECT \n        site_id,\n        run_hours_meter,\n        LAG(run_hours_meter) OVER (PARTITION BY site_id ORDER BY reading_ts_utc) AS prev_meter\n    FROM deduplicated\n)\nSELECT \n    s.site_id,\n    ROUND(\n        COALESCE(\n            SUM(\n                CASE \n                    WHEN d.prev_meter IS NULL THEN 0\n                    WHEN d.run_hours_meter < d.prev_meter THEN d.run_hours_meter\n                    ELSE d.run_hours_meter - d.prev_meter\n                END\n            ), 0\n        ), 2\n    ) AS run_hours\nFROM sites s\nLEFT JOIN differences d \n    ON s.site_id = d.site_id\nWHERE s.power_type = 'GRID_GEN'\nGROUP BY s.site_id;",
+      "grade": {
+        "passed": true,
+        "score": 1.0,
+        "matched": 18,
+        "expected_rows": 18,
+        "returned_rows": 18,
+        "problems": []
+      },
+      "truncated": false
+    }
+  ],
+  "api_error": null,
+  "timestamp_utc": "2026-11-01T21:09:17+00:00",
+  "prompt_file": "prompts/T07_generator_run_hours.txt"
+}
