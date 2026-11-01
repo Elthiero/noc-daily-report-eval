@@ -79,6 +79,12 @@ def token_cost(usage, args):
         return 0.0
     tin = usage.get("prompt_tokens") or usage.get("input_tokens") or 0
     tout = usage.get("completion_tokens") or usage.get("output_tokens") or 0
+    total = usage.get("total_tokens") or 0
+    if total > tin + tout:
+        # Gemini's OpenAI-compatible endpoint leaves the thinking tokens out of
+        # completion_tokens but counts them in total_tokens; they are billed as
+        # output, so count them as output.
+        tout = total - tin
     return (tin * args.price_in + tout * args.price_out) / 1e6
 
 

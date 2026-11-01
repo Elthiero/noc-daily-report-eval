@@ -174,15 +174,22 @@ def build(records, runs, tasks_meta, show_problems):
     out.append("<p class='muted'>Inyenyeri Telecom (synthetic). Each model writes one DuckDB query per task; "
                "a deterministic grader compares it with the answer key. API errors are excluded from scores.</p>")
 
-    fps = {r["fingerprint"] for r in runs}
-    guides = {r["guide"] for r in runs}
-    run_rows = "".join(f"<tr><td>{esc(r['run_id'])}</td><td>{esc(r['fingerprint'])}</td>"
-                       f"<td>{esc(r['guide'])}</td><td>{esc(r['trials'])}</td></tr>" for r in runs)
+    fps = {r["fingerprint"] for r in runs} - {"unknown"}
+    guides = {r["guide"] for r in runs} - {"unknown"}
+    unfinished = [r["run_id"] for r in runs if r["fingerprint"] == "unknown"]
+
+    def unk(v):
+        return "not finished yet" if v == "unknown" else esc(v)
+    run_rows = "".join(f"<tr><td>{esc(r['run_id'])}</td><td>{unk(r['fingerprint'])}</td>"
+                       f"<td>{unk(r['guide'])}</td><td>{esc(r['trials'] or '')}</td></tr>" for r in runs)
     out.append("<div class='panel scroll'><table><tr><th>Run</th><th>Eval fingerprint</th><th>Data guide</th>"
                f"<th>Trials per task</th></tr>{run_rows}</table></div>")
     if len(fps) > 1:
         out.append("<div class='warn'>These runs have different eval fingerprints: the data, guide or "
                    "tasks changed between them, so their scores are not directly comparable.</div>")
+    if unfinished:
+        out.append("<div class='warn'>Not finished yet (no summary written): " + esc(", ".join(unfinished))
+                   + ". Their numbers are partial; finish them with run_eval.py --resume.</div>")
     if len(guides) > 1:
         out.append("<div class='warn'>These runs used different data guides (definitions vs with_warnings).</div>")
 
