@@ -238,12 +238,58 @@ Pinned versions: duckdb 2.0.0, requests 2.34.2, pytz 2026.6.
 
 ## Results
 
-[FINAL RESULTS TO COME: multi-trial runs on frontier models, pasted from
-`results/<run_id>/summary.md`.]
+Final runs: the 10 tasks (T01, T05 to T13), the definitions guide, eval
+fingerprint `53142634356f`, provider default temperature, up to 32,000 output
+tokens, and up to 2 repairs when a query fails to run (the model sees only the
+error message). Every trial is in `results/final_*/`. For a browsable view of
+every trial, with the wrong rows and the final SQL, open `results/report.html`
+(rebuilt by `python make_report.py`).
 
-| Model (version, settings) | Trials per task | Pass rate | pass^k | Cost per full run |
+| Model (API id, provider) | Run | Trials per task | Pass rate | First try | pass@k | pass^k | Partial credit | Cost |
+|---|---|---|---|---|---|---|---|---|
+| Gemini 3.1 Pro Preview (`gemini-3.1-pro-preview`, Gemini API) | `final_gemini31pro` | 3 | 90% | 67% | 100% | 80% | 0.90 | $7.42 |
+| GPT-5.5 (`gpt-5.5-2026-04-23`, OpenAI API) | `final_gpt55` | 3 | 80% | 80% | 100% | 60% | 0.86 | $4.27 |
+| Claude Sonnet 5.5 (`claude-sonnet-5-5`, Anthropic API) | `final_claude_sonnet55` | 1 | 80% | 80% | 80% | 80% | 0.84 | $0.55 |
+
+Pass rate: share of trials that matched the answer key exactly. First try:
+passed without any repair. pass@k: share of tasks passed in at least one
+trial. pass^k: share of tasks passed in every trial. Partial credit: mean share
+of correct rows. Claude Sonnet 5.5 ran once per task (budget), so its pass@k and
+pass^k are single-trial numbers.
+
+Passes per task (passed trials / trials):
+
+| Task | Gemini 3.1 Pro | GPT-5.5 | Claude Sonnet 5.5 | All models |
 |---|---|---|---|---|
-| | | | | |
+| T01 voice_kpis | 3/3 | 3/3 | 1/1 | 7/7 |
+| T05 site_outages | 3/3 | 3/3 | 1/1 | 7/7 |
+| T06 outage_root_cause | 3/3 | 2/3 | 1/1 | 6/7 |
+| T07 generator_run_hours | 3/3 | 3/3 | 1/1 | 7/7 |
+| T08 network_availability | 2/3 | 1/3 | 0/1 | **3/7** |
+| T09 trouble_tickets | 3/3 | 3/3 | 1/1 | 7/7 |
+| T10 battery_backup | 3/3 | 1/3 | 0/1 | **4/7** |
+| T11 site_daily_report | 1/3 | 2/3 | 1/1 | **4/7** |
+| T12 major_incidents | 3/3 | 3/3 | 1/1 | 7/7 |
+| T13 power_exposure | 3/3 | 3/3 | 1/1 | 7/7 |
+
+What the numbers say:
+- No model is at 0% and none is at 100%: every model failed at least one task
+  and every task was solved at least once, so the eval separates models without
+  being impossible.
+- The hard part is concentrated. T08, T10 and T11 are the three tasks that
+  reconcile two sources (counters with alarms, mains failure with generator
+  runs), and they hold all but one of the failures.
+- Pass rate hides reliability. GPT-5.5 solved every task at least once
+  (pass@3 100%) but only 6 of 10 in all three trials (pass^3 60%).
+- Gemini needed the error message more than the others: 90% of its trials
+  passed in the end, but only 67% on the first try (7 trials passed only after
+  a repair). GPT-5.5 and Claude never needed a repair to pass.
+
+Open model, partial: Gemma 4 31B (`gemma-4-31b-it`, Gemini API) was stopped
+after 4 graded trials, when the Google project reached its monthly spending
+cap: 3 of 4 passed (T01, T06, T07). Its T05 failure is a DuckDB dialect
+mistake: it paired alarms with `(seq - 1) / 2`, but `/` is decimal division in
+DuckDB, so no outage survived (score 0). Kept in `results/partial_gemma/`.
 
 ### Development runs (1 trial per task, not the final evidence)
 
@@ -254,7 +300,8 @@ earlier version of the dataset (before the expert-tier scenarios were added on
 `--guide with_warnings`), so their exact numbers differ from the current
 answer keys.
 
-Easy tier (T01 to T04, T07): [TO FILL: easy-tier runs on the final models.]
+Easy tier: T02 to T04 were passed in these early runs and are kept as warm-up
+tasks outside the final runs (see Tasks).
 
 Hard tier (T05, T06, T08, T09, T10), one trial each:
 
@@ -274,9 +321,72 @@ was raised to 32,000 and cut-off answers are now reported separately.
 
 ### Per-task failure analysis
 
-[YOUR ANALYSIS after reading the transcripts: for each task, which models
-failed, which rule they broke, and a link to a representative transcript.
-Include at least one task where a model came close.]
+Every failed trial was read in full (`python inspect_run.py results/<run> --sql`;
+`results/report.html` shows the same). 11 trials failed across the three
+frontier models, on 4 tasks. Two SQL patterns explain all 11, and none came
+from misreading a NOC definition:
+
+- **Pattern A, "no matching row" read as "the whole interval" (9 trials).** A
+  LEFT JOIN finds no outage, or no generator run, so its columns are NULL.
+  DuckDB's `GREATEST` and `LEAST` ignore NULL arguments, so the overlap becomes
+  the full interval instead of 0.
+- **Pattern B, window function after WHERE (3 trials; one trial has both).**
+  `LEAD(event_ts_utc) ... WHERE event_type = 'RAISE'` removes the CLEAR rows
+  before LEAD runs, so each alarm instance ends at the next RAISE instead of its
+  CLEAR.
+
+**T08 network availability** (rule N1; failed by GPT-5.5 in 2 of 3 trials,
+Claude in 1 of 1, Gemini in 1 of 3). A period with no counter file is down only
+while the site is in an outage. With pattern A, every missing file (a lost
+collection, an element disconnected from the management system) counts as 15
+minutes down, and all eight districts are wrong. GPT-5.5 trial 2, Claude and
+Gemini trial 2 return the same numbers to the third decimal (Gasabo 96.532%
+instead of 97.968%, Kicukiro 90.924% instead of 94.222%).
+Transcript: `results/final_claude_sonnet55/transcripts/anthropic_claude-sonnet-5-5/T08_network_availability/trial_1.json`.
+**Closest miss:** GPT-5.5 trial 3 handled the NULL correctly
+(`CASE WHEN o.site_id IS NULL THEN 0`) but fell into pattern B, so outages ran
+to the next RAISE. Seven of eight districts were off by 0.03 to 0.41 points
+(score 0.125): the same model knew the fix in one trial and not in the other.
+Transcript: `results/final_gpt55/transcripts/openai_gpt-5.5-2026-04-23/T08_network_availability/trial_3.json`.
+
+**T10 battery backup** (rule B1; failed by GPT-5.5 in 2 of 3 trials and Claude
+in 1 of 1; Gemini passed all 3). Pattern A on the join to generator runs: the
+five outages at grid-only sites (S001, S017, S041, S049, S057) get 0 battery
+minutes instead of 275, 105, 40, 42 and 45, while the three generator sites are
+right (score 0.375 every time). A power team would read 0 minutes as dead
+batteries and replace batteries that held for up to 4 hours 35 minutes.
+Transcript: `results/final_gpt55/transcripts/openai_gpt-5.5-2026-04-23/T10_battery_backup/trial_1.json`.
+
+**T11 site daily report** (failed by Gemini in 2 of 3 trials and GPT-5.5 in 1
+of 3). The availability column carries the T08 mistake (S001 90.694% instead of
+92.082%), which also turns sites such as S003 and S008 from GREEN to RED; every
+site row has a wrong value, so the score is 0. Gemini trial 2 adds pattern B:
+S004 shows 1440 outage minutes, the whole day, instead of 101, and S002 1059
+instead of 95.
+Transcript: `results/final_gemini31pro/transcripts/gemini_gemini-3.1-pro-preview/T11_site_daily_report/trial_2.json`.
+
+**T06 outage root cause** (failed by GPT-5.5 in 1 of 3 trials, score 0.81).
+Pattern B: a MAINS FAILURE instance does not end at its CLEAR, so the outage at
+S006 is blamed on POWER instead of EQUIPMENT, and the second outages of S014,
+S026 and S042 are merged into the first.
+Transcript: `results/final_gpt55/transcripts/openai_gpt-5.5-2026-04-23/T06_outage_root_cause/trial_2.json`.
+
+**No final-run failures** on T01, T05, T07, T09, T12 and T13: clock modes,
+re-collection, duplicate raises, flaps, meter resets, alarm correlation,
+incident boundaries and interval unions were applied correctly by all three
+frontier models. The free open model in the pilots did not:
+Nemotron 3 Ultra treated a re-sent RAISE as a new outage in T05 and T13 in all
+3 trials (`results/pilot_20261101_nemotron_free/`).
+
+**One failure was our fault, and was fixed.** In the pilots, Gemma 4 and
+Nemotron both removed re-collected counter files by their raw timestamp,
+before converting local-time stamps to real time, and missed the same two rows
+of T01. Two models reading a rule the same unintended way meant the wording was
+ambiguous, not that the models were wrong. Rule P2 now says two files report
+the same period "when they cover the same 15 minutes of real time", the
+mistake was added to the grader tests
+(`tasks/T01_voice_kpis/wrong/w5_dedup_before_clock_conversion.sql`), and those
+runs were renamed `pilot_` and left out of the final results.
 
 ## Main failure mode and hot take
 
@@ -302,7 +412,22 @@ runs.
   input tokens depending on the model's tokenizer.
 - Claude Sonnet 5.5, hard tier, 1 trial: about 29,000 input and 18,000 output
   tokens in total (token counts in each transcript).
-- Model runs for the final table: [fill in from summary.json].
+- Final runs, cost computed from the token counts in the transcripts at list
+  prices (USD per million input / output tokens: Gemini 3.1 Pro 2 / 12,
+  GPT-5.5 5 / 30, Claude Sonnet 5.5 2 / 10):
+
+  | Model | Trials | Input tokens | Output tokens | Cost | Per trial |
+  |---|---|---|---|---|---|
+  | Gemini 3.1 Pro | 30 | 168,050 | 590,504 | $7.42 | $0.25 |
+  | GPT-5.5 | 30 | 106,818 | 124,651 | $4.27 | $0.14 |
+  | Claude Sonnet 5.5 | 10 | 53,539 | 44,140 | $0.55 | $0.06 |
+
+- Gemini was the most accurate and the most expensive per trial: most of its
+  output tokens are hidden thinking. Its OpenAI-compatible endpoint leaves those
+  tokens out of `completion_tokens` but bills them; the harness now counts them
+  (`total_tokens` minus input). `results/final_gemini31pro/summary.json` still
+  shows $3.48 because its first 19 trials were priced before that fix; the
+  $7.42 above is recomputed from the saved token counts.
 
 ## Provenance
 
