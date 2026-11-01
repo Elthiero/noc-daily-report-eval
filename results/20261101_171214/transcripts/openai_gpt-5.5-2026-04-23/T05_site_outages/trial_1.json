@@ -1,0 +1,113 @@
+{
+  "model": "openai:gpt-5.5-2026-04-23",
+  "task": "T05_site_outages",
+  "trial": 1,
+  "passed": false,
+  "score": 0.2222,
+  "attempts_used": 1,
+  "first_attempt_passed": false,
+  "truncated_attempts": 0,
+  "grade": {
+    "passed": false,
+    "score": 0.2222,
+    "matched": 4,
+    "expected_rows": 18,
+    "returned_rows": 18,
+    "problems": [
+      "row ('s058',): outage_minutes: expected 27.5 got 689.5",
+      "row ('s012',): outage_minutes: expected 47.0 got 600.0",
+      "row ('s007',): outage_minutes: expected 74.0 got 308.0",
+      "row ('s006',): outage_minutes: expected 55.0 got 950.0",
+      "row ('s005',): outage_minutes: expected 77.0 got 805.0",
+      "row ('s001',): outage_minutes: expected 111.0 got 380.0",
+      "row ('s014',): outage_count: expected 2.0 got 1.0; outage_minutes: expected 72.0 got 538.0",
+      "row ('s004',): outage_minutes: expected 101.0 got 1440.0",
+      "row ('s026',): outage_count: expected 2.0 got 1.0; outage_minutes: expected 180.5 got 769.5",
+      "row ('s042',): outage_count: expected 2.0 got 1.0; outage_minutes: expected 168.5 got 768.0",
+      "row ('s013',): outage_minutes: expected 110.0 got 1230.0",
+      "row ('s050',): outage_minutes: expected 172.0 got 766.0",
+      "row ('s019',): outage_minutes: expected 40.0 got 1420.0",
+      "row ('s002',): outage_minutes: expected 95.0 got 1059.0"
+    ]
+  },
+  "extracted_sql": "WITH\nparams AS (\n    SELECT\n        TIMESTAMP '2026-10-26 22:00:00' AS report_start_utc,\n        TIMESTAMP '2026-10-27 22:00:00' AS report_end_utc\n),\nordered_events AS (\n    SELECT\n        site_id,\n        event_ts_utc,\n        received_at_utc,\n        event_id,\n        event_type,\n        LAG(event_type) OVER (\n            PARTITION BY site_id\n            ORDER BY event_ts_utc, received_at_utc, event_id\n        ) AS prev_event_type\n    FROM alarm_events\n    WHERE alarm_name = 'SITE DOWN'\n),\nstate_changes AS (\n    SELECT\n        site_id,\n        event_ts_utc,\n        event_type,\n        received_at_utc,\n        event_id\n    FROM ordered_events\n    WHERE\n        (event_type = 'RAISE' AND (prev_event_type IS NULL OR prev_event_type = 'CLEAR'))\n        OR\n        (event_type = 'CLEAR' AND prev_event_type = 'RAISE')\n),\nsite_down_instances AS (\n    SELECT\n        site_id,\n        event_ts_utc AS instance_start_utc,\n        LEAD(event_ts_utc) OVER (\n            PARTITION BY site_id\n            ORDER BY event_ts_utc, received_at_utc, event_id\n        ) AS instance_end_utc\n    FROM state_changes\n    WHERE event_type = 'RAISE'\n),\ninstances_with_prev AS (\n    SELECT\n        site_id,\n        instance_start_utc,\n        instance_end_utc,\n        LAG(instance_end_utc) OVER (\n            PARTITION BY site_id\n            ORDER BY instance_start_utc\n        ) AS prev_instance_end_utc\n    FROM site_down_instances\n),\noutage_grouped_instances AS (\n    SELECT\n        site_id,\n        instance_start_utc,\n        instance_end_utc,\n        SUM(\n            CASE\n                WHEN prev_instance_end_utc IS NOT NULL\n                 AND instance_start_utc < prev_instance_end_utc + INTERVAL '5 minutes'\n                THEN 0\n                ELSE 1\n            END\n        ) OVER (\n            PARTITION BY site_id\n            ORDER BY instance_start_utc\n            ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW\n        ) AS outage_group_id\n    FROM instances_with_prev\n),\noutages AS (\n    SELECT\n        site_id,\n        outage_group_id,\n        MIN(instance_start_utc) AS outage_start_utc,\n        CASE\n            WHEN BOOL_OR(instance_end_utc IS NULL) THEN NULL\n            ELSE MAX(instance_end_utc)\n        END AS outage_end_utc\n    FROM outage_grouped_instances\n    GROUP BY site_id, outage_group_id\n),\noverlapping_outages AS (\n    SELECT\n        o.site_id,\n        o.outage_start_utc,\n        o.outage_end_utc,\n        p.report_start_utc,\n        p.report_end_utc\n    FROM outages o\n    CROSS JOIN params p\n    INNER JOIN sites s\n        ON s.site_id = o.site_id\n    WHERE\n        o.outage_start_utc < p.report_end_utc\n        AND COALESCE(o.outage_end_utc, p.report_end_utc) > p.report_start_utc\n)\nSELECT\n    site_id,\n    CAST(COUNT(*) AS INTEGER) AS outage_count,\n    ROUND(\n        SUM(\n            DATE_DIFF(\n                'second',\n                GREATEST(outage_start_utc, report_start_utc),\n                LEAST(COALESCE(outage_end_utc, report_end_utc), report_end_utc)\n            )\n        ) / 60.0,\n        2\n    ) AS outage_minutes\nFROM overlapping_outages\nGROUP BY site_id",
+  "response": {
+    "content": "```sql\nWITH\nparams AS (\n    SELECT\n        TIMESTAMP '2026-10-26 22:00:00' AS report_start_utc,\n        TIMESTAMP '2026-10-27 22:00:00' AS report_end_utc\n),\nordered_events AS (\n    SELECT\n        site_id,\n        event_ts_utc,\n        received_at_utc,\n        event_id,\n        event_type,\n        LAG(event_type) OVER (\n            PARTITION BY site_id\n            ORDER BY event_ts_utc, received_at_utc, event_id\n        ) AS prev_event_type\n    FROM alarm_events\n    WHERE alarm_name = 'SITE DOWN'\n),\nstate_changes AS (\n    SELECT\n        site_id,\n        event_ts_utc,\n        event_type,\n        received_at_utc,\n        event_id\n    FROM ordered_events\n    WHERE\n        (event_type = 'RAISE' AND (prev_event_type IS NULL OR prev_event_type = 'CLEAR'))\n        OR\n        (event_type = 'CLEAR' AND prev_event_type = 'RAISE')\n),\nsite_down_instances AS (\n    SELECT\n        site_id,\n        event_ts_utc AS instance_start_utc,\n        LEAD(event_ts_utc) OVER (\n            PARTITION BY site_id\n            ORDER BY event_ts_utc, received_at_utc, event_id\n        ) AS instance_end_utc\n    FROM state_changes\n    WHERE event_type = 'RAISE'\n),\ninstances_with_prev AS (\n    SELECT\n        site_id,\n        instance_start_utc,\n        instance_end_utc,\n        LAG(instance_end_utc) OVER (\n            PARTITION BY site_id\n            ORDER BY instance_start_utc\n        ) AS prev_instance_end_utc\n    FROM site_down_instances\n),\noutage_grouped_instances AS (\n    SELECT\n        site_id,\n        instance_start_utc,\n        instance_end_utc,\n        SUM(\n            CASE\n                WHEN prev_instance_end_utc IS NOT NULL\n                 AND instance_start_utc < prev_instance_end_utc + INTERVAL '5 minutes'\n                THEN 0\n                ELSE 1\n            END\n        ) OVER (\n            PARTITION BY site_id\n            ORDER BY instance_start_utc\n            ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW\n        ) AS outage_group_id\n    FROM instances_with_prev\n),\noutages AS (\n    SELECT\n        site_id,\n        outage_group_id,\n        MIN(instance_start_utc) AS outage_start_utc,\n        CASE\n            WHEN BOOL_OR(instance_end_utc IS NULL) THEN NULL\n            ELSE MAX(instance_end_utc)\n        END AS outage_end_utc\n    FROM outage_grouped_instances\n    GROUP BY site_id, outage_group_id\n),\noverlapping_outages AS (\n    SELECT\n        o.site_id,\n        o.outage_start_utc,\n        o.outage_end_utc,\n        p.report_start_utc,\n        p.report_end_utc\n    FROM outages o\n    CROSS JOIN params p\n    INNER JOIN sites s\n        ON s.site_id = o.site_id\n    WHERE\n        o.outage_start_utc < p.report_end_utc\n        AND COALESCE(o.outage_end_utc, p.report_end_utc) > p.report_start_utc\n)\nSELECT\n    site_id,\n    CAST(COUNT(*) AS INTEGER) AS outage_count,\n    ROUND(\n        SUM(\n            DATE_DIFF(\n                'second',\n                GREATEST(outage_start_utc, report_start_utc),\n                LEAST(COALESCE(outage_end_utc, report_end_utc), report_end_utc)\n            )\n        ) / 60.0,\n        2\n    ) AS outage_minutes\nFROM overlapping_outages\nGROUP BY site_id\n```",
+    "reasoning": null,
+    "finish_reason": "stop",
+    "model_reported": "gpt-5.5-2026-04-23",
+    "usage": {
+      "prompt_tokens": 3510,
+      "completion_tokens": 3361,
+      "total_tokens": 6871,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "audio_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 2540,
+        "audio_tokens": 0,
+        "accepted_prediction_tokens": 0,
+        "rejected_prediction_tokens": 0
+      }
+    },
+    "cost_usd": 0.11838,
+    "latency_s": 45.63
+  },
+  "attempts": [
+    {
+      "attempt": 1,
+      "response": {
+        "content": "```sql\nWITH\nparams AS (\n    SELECT\n        TIMESTAMP '2026-10-26 22:00:00' AS report_start_utc,\n        TIMESTAMP '2026-10-27 22:00:00' AS report_end_utc\n),\nordered_events AS (\n    SELECT\n        site_id,\n        event_ts_utc,\n        received_at_utc,\n        event_id,\n        event_type,\n        LAG(event_type) OVER (\n            PARTITION BY site_id\n            ORDER BY event_ts_utc, received_at_utc, event_id\n        ) AS prev_event_type\n    FROM alarm_events\n    WHERE alarm_name = 'SITE DOWN'\n),\nstate_changes AS (\n    SELECT\n        site_id,\n        event_ts_utc,\n        event_type,\n        received_at_utc,\n        event_id\n    FROM ordered_events\n    WHERE\n        (event_type = 'RAISE' AND (prev_event_type IS NULL OR prev_event_type = 'CLEAR'))\n        OR\n        (event_type = 'CLEAR' AND prev_event_type = 'RAISE')\n),\nsite_down_instances AS (\n    SELECT\n        site_id,\n        event_ts_utc AS instance_start_utc,\n        LEAD(event_ts_utc) OVER (\n            PARTITION BY site_id\n            ORDER BY event_ts_utc, received_at_utc, event_id\n        ) AS instance_end_utc\n    FROM state_changes\n    WHERE event_type = 'RAISE'\n),\ninstances_with_prev AS (\n    SELECT\n        site_id,\n        instance_start_utc,\n        instance_end_utc,\n        LAG(instance_end_utc) OVER (\n            PARTITION BY site_id\n            ORDER BY instance_start_utc\n        ) AS prev_instance_end_utc\n    FROM site_down_instances\n),\noutage_grouped_instances AS (\n    SELECT\n        site_id,\n        instance_start_utc,\n        instance_end_utc,\n        SUM(\n            CASE\n                WHEN prev_instance_end_utc IS NOT NULL\n                 AND instance_start_utc < prev_instance_end_utc + INTERVAL '5 minutes'\n                THEN 0\n                ELSE 1\n            END\n        ) OVER (\n            PARTITION BY site_id\n            ORDER BY instance_start_utc\n            ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW\n        ) AS outage_group_id\n    FROM instances_with_prev\n),\noutages AS (\n    SELECT\n        site_id,\n        outage_group_id,\n        MIN(instance_start_utc) AS outage_start_utc,\n        CASE\n            WHEN BOOL_OR(instance_end_utc IS NULL) THEN NULL\n            ELSE MAX(instance_end_utc)\n        END AS outage_end_utc\n    FROM outage_grouped_instances\n    GROUP BY site_id, outage_group_id\n),\noverlapping_outages AS (\n    SELECT\n        o.site_id,\n        o.outage_start_utc,\n        o.outage_end_utc,\n        p.report_start_utc,\n        p.report_end_utc\n    FROM outages o\n    CROSS JOIN params p\n    INNER JOIN sites s\n        ON s.site_id = o.site_id\n    WHERE\n        o.outage_start_utc < p.report_end_utc\n        AND COALESCE(o.outage_end_utc, p.report_end_utc) > p.report_start_utc\n)\nSELECT\n    site_id,\n    CAST(COUNT(*) AS INTEGER) AS outage_count,\n    ROUND(\n        SUM(\n            DATE_DIFF(\n                'second',\n                GREATEST(outage_start_utc, report_start_utc),\n                LEAST(COALESCE(outage_end_utc, report_end_utc), report_end_utc)\n            )\n        ) / 60.0,\n        2\n    ) AS outage_minutes\nFROM overlapping_outages\nGROUP BY site_id\n```",
+        "reasoning": null,
+        "finish_reason": "stop",
+        "model_reported": "gpt-5.5-2026-04-23",
+        "usage": {
+          "prompt_tokens": 3510,
+          "completion_tokens": 3361,
+          "total_tokens": 6871,
+          "prompt_tokens_details": {
+            "cached_tokens": 0,
+            "audio_tokens": 0
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 2540,
+            "audio_tokens": 0,
+            "accepted_prediction_tokens": 0,
+            "rejected_prediction_tokens": 0
+          }
+        },
+        "cost_usd": 0.11838,
+        "latency_s": 45.63
+      },
+      "extracted_sql": "WITH\nparams AS (\n    SELECT\n        TIMESTAMP '2026-10-26 22:00:00' AS report_start_utc,\n        TIMESTAMP '2026-10-27 22:00:00' AS report_end_utc\n),\nordered_events AS (\n    SELECT\n        site_id,\n        event_ts_utc,\n        received_at_utc,\n        event_id,\n        event_type,\n        LAG(event_type) OVER (\n            PARTITION BY site_id\n            ORDER BY event_ts_utc, received_at_utc, event_id\n        ) AS prev_event_type\n    FROM alarm_events\n    WHERE alarm_name = 'SITE DOWN'\n),\nstate_changes AS (\n    SELECT\n        site_id,\n        event_ts_utc,\n        event_type,\n        received_at_utc,\n        event_id\n    FROM ordered_events\n    WHERE\n        (event_type = 'RAISE' AND (prev_event_type IS NULL OR prev_event_type = 'CLEAR'))\n        OR\n        (event_type = 'CLEAR' AND prev_event_type = 'RAISE')\n),\nsite_down_instances AS (\n    SELECT\n        site_id,\n        event_ts_utc AS instance_start_utc,\n        LEAD(event_ts_utc) OVER (\n            PARTITION BY site_id\n            ORDER BY event_ts_utc, received_at_utc, event_id\n        ) AS instance_end_utc\n    FROM state_changes\n    WHERE event_type = 'RAISE'\n),\ninstances_with_prev AS (\n    SELECT\n        site_id,\n        instance_start_utc,\n        instance_end_utc,\n        LAG(instance_end_utc) OVER (\n            PARTITION BY site_id\n            ORDER BY instance_start_utc\n        ) AS prev_instance_end_utc\n    FROM site_down_instances\n),\noutage_grouped_instances AS (\n    SELECT\n        site_id,\n        instance_start_utc,\n        instance_end_utc,\n        SUM(\n            CASE\n                WHEN prev_instance_end_utc IS NOT NULL\n                 AND instance_start_utc < prev_instance_end_utc + INTERVAL '5 minutes'\n                THEN 0\n                ELSE 1\n            END\n        ) OVER (\n            PARTITION BY site_id\n            ORDER BY instance_start_utc\n            ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW\n        ) AS outage_group_id\n    FROM instances_with_prev\n),\noutages AS (\n    SELECT\n        site_id,\n        outage_group_id,\n        MIN(instance_start_utc) AS outage_start_utc,\n        CASE\n            WHEN BOOL_OR(instance_end_utc IS NULL) THEN NULL\n            ELSE MAX(instance_end_utc)\n        END AS outage_end_utc\n    FROM outage_grouped_instances\n    GROUP BY site_id, outage_group_id\n),\noverlapping_outages AS (\n    SELECT\n        o.site_id,\n        o.outage_start_utc,\n        o.outage_end_utc,\n        p.report_start_utc,\n        p.report_end_utc\n    FROM outages o\n    CROSS JOIN params p\n    INNER JOIN sites s\n        ON s.site_id = o.site_id\n    WHERE\n        o.outage_start_utc < p.report_end_utc\n        AND COALESCE(o.outage_end_utc, p.report_end_utc) > p.report_start_utc\n)\nSELECT\n    site_id,\n    CAST(COUNT(*) AS INTEGER) AS outage_count,\n    ROUND(\n        SUM(\n            DATE_DIFF(\n                'second',\n                GREATEST(outage_start_utc, report_start_utc),\n                LEAST(COALESCE(outage_end_utc, report_end_utc), report_end_utc)\n            )\n        ) / 60.0,\n        2\n    ) AS outage_minutes\nFROM overlapping_outages\nGROUP BY site_id",
+      "grade": {
+        "passed": false,
+        "score": 0.2222,
+        "matched": 4,
+        "expected_rows": 18,
+        "returned_rows": 18,
+        "problems": [
+          "row ('s058',): outage_minutes: expected 27.5 got 689.5",
+          "row ('s012',): outage_minutes: expected 47.0 got 600.0",
+          "row ('s007',): outage_minutes: expected 74.0 got 308.0",
+          "row ('s006',): outage_minutes: expected 55.0 got 950.0",
+          "row ('s005',): outage_minutes: expected 77.0 got 805.0",
+          "row ('s001',): outage_minutes: expected 111.0 got 380.0",
+          "row ('s014',): outage_count: expected 2.0 got 1.0; outage_minutes: expected 72.0 got 538.0",
+          "row ('s004',): outage_minutes: expected 101.0 got 1440.0",
+          "row ('s026',): outage_count: expected 2.0 got 1.0; outage_minutes: expected 180.5 got 769.5",
+          "row ('s042',): outage_count: expected 2.0 got 1.0; outage_minutes: expected 168.5 got 768.0",
+          "row ('s013',): outage_minutes: expected 110.0 got 1230.0",
+          "row ('s050',): outage_minutes: expected 172.0 got 766.0",
+          "row ('s019',): outage_minutes: expected 40.0 got 1420.0",
+          "row ('s002',): outage_minutes: expected 95.0 got 1059.0"
+        ]
+      },
+      "truncated": false
+    }
+  ],
+  "api_error": null,
+  "timestamp_utc": "2026-11-01T15:13:00+00:00",
+  "prompt_file": "prompts/T05_site_outages.txt"
+}

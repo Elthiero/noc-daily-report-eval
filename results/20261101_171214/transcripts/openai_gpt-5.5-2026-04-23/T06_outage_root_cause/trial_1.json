@@ -1,0 +1,83 @@
+{
+  "model": "openai:gpt-5.5-2026-04-23",
+  "task": "T06_outage_root_cause",
+  "trial": 1,
+  "passed": true,
+  "score": 1.0,
+  "attempts_used": 1,
+  "first_attempt_passed": true,
+  "truncated_attempts": 0,
+  "grade": {
+    "passed": true,
+    "score": 1.0,
+    "matched": 21,
+    "expected_rows": 21,
+    "returned_rows": 21,
+    "problems": []
+  },
+  "extracted_sql": "WITH ordered_alarm_events AS (\n    SELECT\n        site_id,\n        alarm_name,\n        event_type,\n        event_ts_utc,\n        event_id,\n        ROW_NUMBER() OVER (\n            PARTITION BY site_id, alarm_name\n            ORDER BY event_ts_utc, event_id\n        ) AS seq,\n        LAG(event_type) OVER (\n            PARTITION BY site_id, alarm_name\n            ORDER BY event_ts_utc, event_id\n        ) AS prev_event_type\n    FROM alarm_events\n),\ninstance_starts AS (\n    SELECT\n        site_id,\n        alarm_name,\n        event_ts_utc AS start_utc,\n        seq\n    FROM ordered_alarm_events\n    WHERE event_type = 'RAISE'\n      AND COALESCE(prev_event_type, 'CLEAR') = 'CLEAR'\n),\ninstance_ends AS (\n    SELECT\n        site_id,\n        alarm_name,\n        event_ts_utc AS end_utc,\n        seq\n    FROM ordered_alarm_events\n    WHERE event_type = 'CLEAR'\n      AND prev_event_type = 'RAISE'\n),\nalarm_instances AS (\n    SELECT\n        s.site_id,\n        s.alarm_name,\n        s.start_utc,\n        e.end_utc\n    FROM instance_starts s\n    LEFT JOIN instance_ends e\n      ON e.site_id = s.site_id\n     AND e.alarm_name = s.alarm_name\n     AND e.seq > s.seq\n    QUALIFY ROW_NUMBER() OVER (\n        PARTITION BY s.site_id, s.alarm_name, s.seq\n        ORDER BY e.seq NULLS LAST\n    ) = 1\n),\nsite_down_with_prev AS (\n    SELECT\n        site_id,\n        start_utc,\n        end_utc,\n        LAG(end_utc) OVER (\n            PARTITION BY site_id\n            ORDER BY start_utc\n        ) AS prev_end_utc\n    FROM alarm_instances\n    WHERE alarm_name = 'SITE DOWN'\n),\nsite_down_grouped AS (\n    SELECT\n        site_id,\n        start_utc,\n        end_utc,\n        SUM(\n            CASE\n                WHEN prev_end_utc IS NOT NULL\n                 AND start_utc < prev_end_utc + INTERVAL '5 minutes'\n                THEN 0\n                ELSE 1\n            END\n        ) OVER (\n            PARTITION BY site_id\n            ORDER BY start_utc\n            ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW\n        ) AS outage_group\n    FROM site_down_with_prev\n),\noutages AS (\n    SELECT\n        site_id,\n        MIN(start_utc) AS outage_start_utc,\n        CASE\n            WHEN COUNT(*) FILTER (WHERE end_utc IS NULL) > 0 THEN NULL\n            ELSE MAX(end_utc)\n        END AS outage_end_utc\n    FROM site_down_grouped\n    GROUP BY site_id, outage_group\n)\nSELECT\n    o.site_id,\n    o.outage_start_utc,\n    CASE\n        WHEN EXISTS (\n            SELECT 1\n            FROM alarm_instances ai\n            WHERE ai.site_id = o.site_id\n              AND ai.alarm_name IN ('MAINS FAILURE', 'BATTERY LOW VOLTAGE')\n              AND ai.start_utc <= o.outage_start_utc\n              AND (ai.end_utc IS NULL OR ai.end_utc > o.outage_start_utc)\n        )\n        THEN 'POWER'\n        WHEN EXISTS (\n            SELECT 1\n            FROM alarm_instances ai\n            WHERE ai.site_id = o.site_id\n              AND ai.alarm_name = 'LINK DOWN'\n              AND ai.start_utc <= o.outage_start_utc\n              AND (ai.end_utc IS NULL OR ai.end_utc > o.outage_start_utc)\n        )\n        THEN 'TRANSMISSION'\n        ELSE 'EQUIPMENT'\n    END AS root_cause\nFROM outages o\nWHERE o.outage_start_utc < TIMESTAMP '2026-10-27 22:00:00'\n  AND (o.outage_end_utc IS NULL OR o.outage_end_utc > TIMESTAMP '2026-10-26 22:00:00');",
+  "response": {
+    "content": "```sql\nWITH ordered_alarm_events AS (\n    SELECT\n        site_id,\n        alarm_name,\n        event_type,\n        event_ts_utc,\n        event_id,\n        ROW_NUMBER() OVER (\n            PARTITION BY site_id, alarm_name\n            ORDER BY event_ts_utc, event_id\n        ) AS seq,\n        LAG(event_type) OVER (\n            PARTITION BY site_id, alarm_name\n            ORDER BY event_ts_utc, event_id\n        ) AS prev_event_type\n    FROM alarm_events\n),\ninstance_starts AS (\n    SELECT\n        site_id,\n        alarm_name,\n        event_ts_utc AS start_utc,\n        seq\n    FROM ordered_alarm_events\n    WHERE event_type = 'RAISE'\n      AND COALESCE(prev_event_type, 'CLEAR') = 'CLEAR'\n),\ninstance_ends AS (\n    SELECT\n        site_id,\n        alarm_name,\n        event_ts_utc AS end_utc,\n        seq\n    FROM ordered_alarm_events\n    WHERE event_type = 'CLEAR'\n      AND prev_event_type = 'RAISE'\n),\nalarm_instances AS (\n    SELECT\n        s.site_id,\n        s.alarm_name,\n        s.start_utc,\n        e.end_utc\n    FROM instance_starts s\n    LEFT JOIN instance_ends e\n      ON e.site_id = s.site_id\n     AND e.alarm_name = s.alarm_name\n     AND e.seq > s.seq\n    QUALIFY ROW_NUMBER() OVER (\n        PARTITION BY s.site_id, s.alarm_name, s.seq\n        ORDER BY e.seq NULLS LAST\n    ) = 1\n),\nsite_down_with_prev AS (\n    SELECT\n        site_id,\n        start_utc,\n        end_utc,\n        LAG(end_utc) OVER (\n            PARTITION BY site_id\n            ORDER BY start_utc\n        ) AS prev_end_utc\n    FROM alarm_instances\n    WHERE alarm_name = 'SITE DOWN'\n),\nsite_down_grouped AS (\n    SELECT\n        site_id,\n        start_utc,\n        end_utc,\n        SUM(\n            CASE\n                WHEN prev_end_utc IS NOT NULL\n                 AND start_utc < prev_end_utc + INTERVAL '5 minutes'\n                THEN 0\n                ELSE 1\n            END\n        ) OVER (\n            PARTITION BY site_id\n            ORDER BY start_utc\n            ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW\n        ) AS outage_group\n    FROM site_down_with_prev\n),\noutages AS (\n    SELECT\n        site_id,\n        MIN(start_utc) AS outage_start_utc,\n        CASE\n            WHEN COUNT(*) FILTER (WHERE end_utc IS NULL) > 0 THEN NULL\n            ELSE MAX(end_utc)\n        END AS outage_end_utc\n    FROM site_down_grouped\n    GROUP BY site_id, outage_group\n)\nSELECT\n    o.site_id,\n    o.outage_start_utc,\n    CASE\n        WHEN EXISTS (\n            SELECT 1\n            FROM alarm_instances ai\n            WHERE ai.site_id = o.site_id\n              AND ai.alarm_name IN ('MAINS FAILURE', 'BATTERY LOW VOLTAGE')\n              AND ai.start_utc <= o.outage_start_utc\n              AND (ai.end_utc IS NULL OR ai.end_utc > o.outage_start_utc)\n        )\n        THEN 'POWER'\n        WHEN EXISTS (\n            SELECT 1\n            FROM alarm_instances ai\n            WHERE ai.site_id = o.site_id\n              AND ai.alarm_name = 'LINK DOWN'\n              AND ai.start_utc <= o.outage_start_utc\n              AND (ai.end_utc IS NULL OR ai.end_utc > o.outage_start_utc)\n        )\n        THEN 'TRANSMISSION'\n        ELSE 'EQUIPMENT'\n    END AS root_cause\nFROM outages o\nWHERE o.outage_start_utc < TIMESTAMP '2026-10-27 22:00:00'\n  AND (o.outage_end_utc IS NULL OR o.outage_end_utc > TIMESTAMP '2026-10-26 22:00:00');\n```",
+    "reasoning": null,
+    "finish_reason": "stop",
+    "model_reported": "gpt-5.5-2026-04-23",
+    "usage": {
+      "prompt_tokens": 3510,
+      "completion_tokens": 2940,
+      "total_tokens": 6450,
+      "prompt_tokens_details": {
+        "cached_tokens": 1664,
+        "audio_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 2046,
+        "audio_tokens": 0,
+        "accepted_prediction_tokens": 0,
+        "rejected_prediction_tokens": 0
+      }
+    },
+    "cost_usd": 0.10575,
+    "latency_s": 39.42
+  },
+  "attempts": [
+    {
+      "attempt": 1,
+      "response": {
+        "content": "```sql\nWITH ordered_alarm_events AS (\n    SELECT\n        site_id,\n        alarm_name,\n        event_type,\n        event_ts_utc,\n        event_id,\n        ROW_NUMBER() OVER (\n            PARTITION BY site_id, alarm_name\n            ORDER BY event_ts_utc, event_id\n        ) AS seq,\n        LAG(event_type) OVER (\n            PARTITION BY site_id, alarm_name\n            ORDER BY event_ts_utc, event_id\n        ) AS prev_event_type\n    FROM alarm_events\n),\ninstance_starts AS (\n    SELECT\n        site_id,\n        alarm_name,\n        event_ts_utc AS start_utc,\n        seq\n    FROM ordered_alarm_events\n    WHERE event_type = 'RAISE'\n      AND COALESCE(prev_event_type, 'CLEAR') = 'CLEAR'\n),\ninstance_ends AS (\n    SELECT\n        site_id,\n        alarm_name,\n        event_ts_utc AS end_utc,\n        seq\n    FROM ordered_alarm_events\n    WHERE event_type = 'CLEAR'\n      AND prev_event_type = 'RAISE'\n),\nalarm_instances AS (\n    SELECT\n        s.site_id,\n        s.alarm_name,\n        s.start_utc,\n        e.end_utc\n    FROM instance_starts s\n    LEFT JOIN instance_ends e\n      ON e.site_id = s.site_id\n     AND e.alarm_name = s.alarm_name\n     AND e.seq > s.seq\n    QUALIFY ROW_NUMBER() OVER (\n        PARTITION BY s.site_id, s.alarm_name, s.seq\n        ORDER BY e.seq NULLS LAST\n    ) = 1\n),\nsite_down_with_prev AS (\n    SELECT\n        site_id,\n        start_utc,\n        end_utc,\n        LAG(end_utc) OVER (\n            PARTITION BY site_id\n            ORDER BY start_utc\n        ) AS prev_end_utc\n    FROM alarm_instances\n    WHERE alarm_name = 'SITE DOWN'\n),\nsite_down_grouped AS (\n    SELECT\n        site_id,\n        start_utc,\n        end_utc,\n        SUM(\n            CASE\n                WHEN prev_end_utc IS NOT NULL\n                 AND start_utc < prev_end_utc + INTERVAL '5 minutes'\n                THEN 0\n                ELSE 1\n            END\n        ) OVER (\n            PARTITION BY site_id\n            ORDER BY start_utc\n            ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW\n        ) AS outage_group\n    FROM site_down_with_prev\n),\noutages AS (\n    SELECT\n        site_id,\n        MIN(start_utc) AS outage_start_utc,\n        CASE\n            WHEN COUNT(*) FILTER (WHERE end_utc IS NULL) > 0 THEN NULL\n            ELSE MAX(end_utc)\n        END AS outage_end_utc\n    FROM site_down_grouped\n    GROUP BY site_id, outage_group\n)\nSELECT\n    o.site_id,\n    o.outage_start_utc,\n    CASE\n        WHEN EXISTS (\n            SELECT 1\n            FROM alarm_instances ai\n            WHERE ai.site_id = o.site_id\n              AND ai.alarm_name IN ('MAINS FAILURE', 'BATTERY LOW VOLTAGE')\n              AND ai.start_utc <= o.outage_start_utc\n              AND (ai.end_utc IS NULL OR ai.end_utc > o.outage_start_utc)\n        )\n        THEN 'POWER'\n        WHEN EXISTS (\n            SELECT 1\n            FROM alarm_instances ai\n            WHERE ai.site_id = o.site_id\n              AND ai.alarm_name = 'LINK DOWN'\n              AND ai.start_utc <= o.outage_start_utc\n              AND (ai.end_utc IS NULL OR ai.end_utc > o.outage_start_utc)\n        )\n        THEN 'TRANSMISSION'\n        ELSE 'EQUIPMENT'\n    END AS root_cause\nFROM outages o\nWHERE o.outage_start_utc < TIMESTAMP '2026-10-27 22:00:00'\n  AND (o.outage_end_utc IS NULL OR o.outage_end_utc > TIMESTAMP '2026-10-26 22:00:00');\n```",
+        "reasoning": null,
+        "finish_reason": "stop",
+        "model_reported": "gpt-5.5-2026-04-23",
+        "usage": {
+          "prompt_tokens": 3510,
+          "completion_tokens": 2940,
+          "total_tokens": 6450,
+          "prompt_tokens_details": {
+            "cached_tokens": 1664,
+            "audio_tokens": 0
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 2046,
+            "audio_tokens": 0,
+            "accepted_prediction_tokens": 0,
+            "rejected_prediction_tokens": 0
+          }
+        },
+        "cost_usd": 0.10575,
+        "latency_s": 39.42
+      },
+      "extracted_sql": "WITH ordered_alarm_events AS (\n    SELECT\n        site_id,\n        alarm_name,\n        event_type,\n        event_ts_utc,\n        event_id,\n        ROW_NUMBER() OVER (\n            PARTITION BY site_id, alarm_name\n            ORDER BY event_ts_utc, event_id\n        ) AS seq,\n        LAG(event_type) OVER (\n            PARTITION BY site_id, alarm_name\n            ORDER BY event_ts_utc, event_id\n        ) AS prev_event_type\n    FROM alarm_events\n),\ninstance_starts AS (\n    SELECT\n        site_id,\n        alarm_name,\n        event_ts_utc AS start_utc,\n        seq\n    FROM ordered_alarm_events\n    WHERE event_type = 'RAISE'\n      AND COALESCE(prev_event_type, 'CLEAR') = 'CLEAR'\n),\ninstance_ends AS (\n    SELECT\n        site_id,\n        alarm_name,\n        event_ts_utc AS end_utc,\n        seq\n    FROM ordered_alarm_events\n    WHERE event_type = 'CLEAR'\n      AND prev_event_type = 'RAISE'\n),\nalarm_instances AS (\n    SELECT\n        s.site_id,\n        s.alarm_name,\n        s.start_utc,\n        e.end_utc\n    FROM instance_starts s\n    LEFT JOIN instance_ends e\n      ON e.site_id = s.site_id\n     AND e.alarm_name = s.alarm_name\n     AND e.seq > s.seq\n    QUALIFY ROW_NUMBER() OVER (\n        PARTITION BY s.site_id, s.alarm_name, s.seq\n        ORDER BY e.seq NULLS LAST\n    ) = 1\n),\nsite_down_with_prev AS (\n    SELECT\n        site_id,\n        start_utc,\n        end_utc,\n        LAG(end_utc) OVER (\n            PARTITION BY site_id\n            ORDER BY start_utc\n        ) AS prev_end_utc\n    FROM alarm_instances\n    WHERE alarm_name = 'SITE DOWN'\n),\nsite_down_grouped AS (\n    SELECT\n        site_id,\n        start_utc,\n        end_utc,\n        SUM(\n            CASE\n                WHEN prev_end_utc IS NOT NULL\n                 AND start_utc < prev_end_utc + INTERVAL '5 minutes'\n                THEN 0\n                ELSE 1\n            END\n        ) OVER (\n            PARTITION BY site_id\n            ORDER BY start_utc\n            ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW\n        ) AS outage_group\n    FROM site_down_with_prev\n),\noutages AS (\n    SELECT\n        site_id,\n        MIN(start_utc) AS outage_start_utc,\n        CASE\n            WHEN COUNT(*) FILTER (WHERE end_utc IS NULL) > 0 THEN NULL\n            ELSE MAX(end_utc)\n        END AS outage_end_utc\n    FROM site_down_grouped\n    GROUP BY site_id, outage_group\n)\nSELECT\n    o.site_id,\n    o.outage_start_utc,\n    CASE\n        WHEN EXISTS (\n            SELECT 1\n            FROM alarm_instances ai\n            WHERE ai.site_id = o.site_id\n              AND ai.alarm_name IN ('MAINS FAILURE', 'BATTERY LOW VOLTAGE')\n              AND ai.start_utc <= o.outage_start_utc\n              AND (ai.end_utc IS NULL OR ai.end_utc > o.outage_start_utc)\n        )\n        THEN 'POWER'\n        WHEN EXISTS (\n            SELECT 1\n            FROM alarm_instances ai\n            WHERE ai.site_id = o.site_id\n              AND ai.alarm_name = 'LINK DOWN'\n              AND ai.start_utc <= o.outage_start_utc\n              AND (ai.end_utc IS NULL OR ai.end_utc > o.outage_start_utc)\n        )\n        THEN 'TRANSMISSION'\n        ELSE 'EQUIPMENT'\n    END AS root_cause\nFROM outages o\nWHERE o.outage_start_utc < TIMESTAMP '2026-10-27 22:00:00'\n  AND (o.outage_end_utc IS NULL OR o.outage_end_utc > TIMESTAMP '2026-10-26 22:00:00');",
+      "grade": {
+        "passed": true,
+        "score": 1.0,
+        "matched": 21,
+        "expected_rows": 21,
+        "returned_rows": 21,
+        "problems": []
+      },
+      "truncated": false
+    }
+  ],
+  "api_error": null,
+  "timestamp_utc": "2026-11-01T15:12:54+00:00",
+  "prompt_file": "prompts/T06_outage_root_cause.txt"
+}
