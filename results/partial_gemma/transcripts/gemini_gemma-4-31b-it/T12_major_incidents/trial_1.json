@@ -1,0 +1,25 @@
+{
+  "model": "gemini:gemma-4-31b-it",
+  "task": "T12_major_incidents",
+  "trial": 1,
+  "passed": false,
+  "score": 0.0,
+  "attempts_used": 0,
+  "first_attempt_passed": false,
+  "truncated_attempts": 0,
+  "grade": {
+    "passed": false,
+    "score": 0.0,
+    "error": "API error: API call failed after 4 attempts: HTTP 429: [{\n  \"error\": {\n    \"code\": 429,\n    \"message\": \"Your project has exceeded its monthly spending cap. Please go to AI Studio at https://ai.studio/spend to manage your project spend cap. Learn more at https://ai.google.dev/gemini-api/docs/billing#project-spend-caps. \",\n    \"status\": \"RESOURCE_EXHAUSTE"
+  },
+  "extracted_sql": "",
+  "response": {
+    "content": "",
+    "usage": {},
+    "cost_usd": 0
+  },
+  "attempts": [],
+  "api_error": "API call failed after 4 attempts: HTTP 429: [{\n  \"error\": {\n    \"code\": 429,\n    \"message\": \"Your project has exceeded its monthly spending cap. Please go to AI Studio at https://ai.studio/spend to manage your project spend cap. Learn more at https://ai.google.dev/gemini-api/docs/billing#project-spend-caps. \",\n    \"status\": \"RESOURCE_EXHAUSTE",
+  "timestamp_utc": "2026-11-01T21:24:28+00:00",
+  "prompt_file": "prompts/T12_major_incidents.txt"
+}

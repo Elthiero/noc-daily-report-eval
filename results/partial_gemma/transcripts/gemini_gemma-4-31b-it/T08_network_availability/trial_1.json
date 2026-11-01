@@ -1,0 +1,25 @@
+{
+  "model": "gemini:gemma-4-31b-it",
+  "task": "T08_network_availability",
+  "trial": 1,
+  "passed": false,
+  "score": 0.0,
+  "attempts_used": 0,
+  "first_attempt_passed": false,
+  "truncated_attempts": 0,
+  "grade": {
+    "passed": false,
+    "score": 0.0,
+    "error": "API error: rate limit still hit after 8 waits: [{ \"error\": { \"code\": 429, \"message\": \"Your project has exceeded its monthly spending cap. Please go to AI Studio at https://ai.studio/spend to manage your project spend cap. Learn more at https://ai.google.dev/gemini-api/docs/billing#project-spend-caps. \", \"status\": \"RESOURCE_EXHAUSTED\" } } ]"
+  },
+  "extracted_sql": "",
+  "response": {
+    "content": "",
+    "usage": {},
+    "cost_usd": 0
+  },
+  "attempts": [],
+  "api_error": "rate limit still hit after 8 waits: [{ \"error\": { \"code\": 429, \"message\": \"Your project has exceeded its monthly spending cap. Please go to AI Studio at https://ai.studio/spend to manage your project spend cap. Learn more at https://ai.google.dev/gemini-api/docs/billing#project-spend-caps. \", \"status\": \"RESOURCE_EXHAUSTED\" } } ]",
+  "timestamp_utc": "2026-11-01T22:07:46+00:00",
+  "prompt_file": "prompts/T08_network_availability.txt"
+}
