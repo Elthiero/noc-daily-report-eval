@@ -1,4 +1,4 @@
--- Mistake: Applies outage starts and ends one at a time, ends first at equal timestamps, so a site recovering at the second another goes down splits the incident (violates M2).
+-- Mistake: Applies outage starts and ends one at a time, ends first at equal timestamps, so a site recovering at the second another goes down splits the incident (violates M1).
 WITH ev AS (
     SELECT site_id, alarm_name, event_type, event_ts_utc,
            LAG(event_type) OVER (PARTITION BY site_id, alarm_name ORDER BY event_ts_utc) AS prev_type

@@ -1,9 +1,7 @@
-Write the **worst cells** section of the daily report.
-
-Among 2G and 3G cells with **at least 500 successful call setups** on the
-report day, list the 10 cells with the highest call drop rate (K2) on the
-report day. Rank by the exact (unrounded) drop rate, highest first; break
-ties by `cell_id` ascending. Follow the counter rules P1 to P5.
+Write the **worst cells** section of the daily report: among 2G and 3G cells
+with at least 500 successful call setups on the report day, the 10 cells with
+the highest call drop rate on the report day. Rank by the exact (unrounded)
+drop rate, highest first; break ties by `cell_id` ascending.
 
 Return exactly these columns:
 

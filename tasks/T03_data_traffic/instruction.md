@@ -1,7 +1,5 @@
-Write the **data traffic** section of the daily report.
-
-For the report day, compute the total data volume in GB (K5) for every
-district and technology (2G, 3G and 4G). Follow the counter rules P1 to P5.
+Write the **data traffic** section of the daily report: the data volume of
+the report day in GB for every district and technology (2G, 3G and 4G).
 
 Return exactly these columns:
 
@@ -11,5 +9,5 @@ Return exactly these columns:
 | technology | VARCHAR | |
 | data_gb | DOUBLE | rounded to 3 decimals |
 
-One row per district and technology that has counters on the report day.
+One row per district and technology that has counter files on the report day.
 Row order does not matter.

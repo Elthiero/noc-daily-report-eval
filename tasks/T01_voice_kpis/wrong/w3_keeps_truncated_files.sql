@@ -1,4 +1,4 @@
--- Mistake: Keeps both the truncated and the re-collected file (violates P4).
+-- Mistake: Keeps both the truncated and the re-collected file (violates P2).
 WITH pm AS (
     SELECT p.*, c.site_id, c.technology, s.district,
            CASE WHEN k.clock_mode = 'LOCAL' THEN p.ne_period_start - INTERVAL 2 HOUR

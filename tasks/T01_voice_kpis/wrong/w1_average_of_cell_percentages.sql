@@ -1,4 +1,4 @@
--- Mistake: Averages per-cell percentages instead of summing counters first (violates K4).
+-- Mistake: Averages per-cell percentages instead of summing counters first (violates K1/K2).
 WITH pm AS (
     SELECT p.*, c.site_id, c.technology, s.district,
            CASE WHEN k.clock_mode = 'LOCAL' THEN p.ne_period_start - INTERVAL 2 HOUR

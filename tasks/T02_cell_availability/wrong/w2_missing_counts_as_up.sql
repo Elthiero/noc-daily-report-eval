@@ -1,4 +1,4 @@
--- Mistake: Treats missing files as fully available periods (violates P5/K3).
+-- Mistake: Treats missing files as fully available periods (violates P3/K3).
 WITH pm AS (
     SELECT p.*, c.site_id, c.technology, s.district,
            CASE WHEN k.clock_mode = 'LOCAL' THEN p.ne_period_start - INTERVAL 2 HOUR

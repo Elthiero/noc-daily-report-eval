@@ -1,9 +1,6 @@
-Write the **network availability** section of the daily report.
-
-Compute the network availability (rule N1) of every district for the report
-day, over all cells of the district in the inventory. Counter rows follow P1
-to P4; periods with no counter row are filled with the alarm-based outages of
-L1 to L3, as N1 describes.
+Write the **network availability** section of the daily report: the network
+availability of the report day for every district, over all cells of the
+district.
 
 Return exactly these columns:
 

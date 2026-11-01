@@ -180,16 +180,21 @@ def for_terminal(markdown):
     return "\n".join(out)
 
 
+GUIDES = {"definitions": "data_dictionary.md", "with_warnings": "data_dictionary_with_warnings.md"}
+
+
 def summarise(records, tasks, models, args, run_dir):
     graded = [r for r in records if not r["api_error"]]
     by = defaultdict(list)
     for r in graded:
         by[(r["model"], r["task"])].append(r)
     summary = {"run_id": run_dir.name, "trials_per_task": args.trials,
+               "guide": getattr(args, "guide", "definitions"),
                "repair_attempts": getattr(args, "repair_attempts", 0),
                "temperature": args.temperature, "max_tokens": args.max_tokens,
                "duckdb_version": duckdb.__version__, "models": {}}
     lines = [f"# Results: run `{run_dir.name}`", "",
+             f"Data guide: {getattr(args, 'guide', 'definitions')}. "
              f"Trials per task requested: {args.trials}. Temperature: "
              f"{args.temperature if args.temperature is not None else 'provider default'}. "
              f"Max output tokens: {args.max_tokens}. Repair attempts after a query fails to run: "
@@ -251,6 +256,9 @@ def main():
                     help="USD per 1M input tokens, to compute cost for providers that do not report it")
     ap.add_argument("--price-out", type=float, default=None,
                     help="USD per 1M output tokens (include reasoning tokens), same purpose")
+    ap.add_argument("--guide", choices=sorted(GUIDES), default="definitions",
+                    help="data guide given to the model: 'definitions' (default, the eval) or "
+                         "'with_warnings' (older version that also points at every pitfall; for comparison)")
     ap.add_argument("--run-id", default=None)
     ap.add_argument("--resume", action="store_true", help="keep finished trials of --run-id, redo the rest")
     ap.add_argument("--estimate", action="store_true", help="print prompt size and call count, then exit")
@@ -264,7 +272,7 @@ def main():
     tasks = load_tasks(args.tasks)
     if not tasks:
         sys.exit("no tasks found")
-    dictionary = (ROOT / "docs" / "data_dictionary.md").read_text()
+    dictionary = (ROOT / "docs" / GUIDES[args.guide]).read_text()
     prompts = {t["id"]: prompt.build(t, dictionary) for t in tasks}
 
     if args.export_prompts:

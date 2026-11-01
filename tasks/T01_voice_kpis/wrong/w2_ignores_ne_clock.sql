@@ -1,4 +1,4 @@
--- Mistake: Uses ne_period_start as UTC for every site, so sites on Kigali time shift 2 hours of traffic into the wrong day (violates P2).
+-- Mistake: Uses ne_period_start as UTC for every site, so sites on Kigali time shift 2 hours of traffic into the wrong day (violates P1).
 WITH pm AS (
     SELECT p.*, c.site_id, c.technology, s.district,
            p.ne_period_start AS period_utc

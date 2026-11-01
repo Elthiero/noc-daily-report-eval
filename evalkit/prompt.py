@@ -49,6 +49,7 @@ def sample_rows(n=4):
 
 
 def build(spec, dictionary):
+    dictionary = re.sub(r"<!--.*?-->\s*", "", dictionary, flags=re.S)  # author notes are not sent
     return TEMPLATE.format(dictionary=dictionary.strip(), ddl=db.ddl_text(),
                            samples=sample_rows(), instruction=spec["instruction"].strip())
 

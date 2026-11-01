@@ -1,17 +1,19 @@
 Write the **site summary** of the daily report: one row per site, which the
-NOC shift lead reads first every morning.
+NOC shift lead reads first every morning. For every site in `sites`, for the
+report day:
 
-For every site in `sites`, compute for the report day:
-
-- `outage_minutes`: outage minutes of the site (L1 to L4), 0 if none.
-- `network_availability_pct`: network availability (N1) over all cells of the site.
-- `tickets`: number of trouble tickets of the site (W1 to W3), 0 if none.
-- `data_gb`: data volume of all cells of the site in GB (P1 to P5, K5), 0 if none.
-- `generator_run_hours`: generator run hours (R1) for `GRID_GEN` sites (0 if
-  no run time); NULL for all other sites, which have no generator.
-- `worst_root_cause`: the root cause (L5) of the site's outage with the most
+- `outage_minutes`: the site's outage minutes (0 if none).
+- `network_availability_pct`: the network availability over all cells of the
+  site.
+- `tickets`: the number of trouble tickets of the site opened on the report
+  day (0 if none).
+- `data_gb`: the data volume of all cells of the site in GB (0 if none).
+- `generator_run_hours`: the generator run hours for `GRID_GEN` sites (0 if
+  the generator did not run); NULL for all other sites, which have no
+  generator.
+- `worst_root_cause`: the root cause of the site's outage with the most
   outage minutes in the report day (ties: the earliest start); `NONE` if the
-  site had no outage.
+  site had no outage overlapping the report day.
 - `status`: `RED` if outage minutes are 60 or more or network availability is
   below 99 %; otherwise `AMBER` if the site had any outage minutes or any
   ticket; otherwise `GREEN`. Compare the unrounded values.

@@ -1,4 +1,4 @@
--- Mistake: Counts truncated and re-collected files as two periods (violates P4).
+-- Mistake: Counts truncated and re-collected files as two periods (violates P2).
 WITH pm AS (
     SELECT p.*, c.site_id, c.technology, s.district,
            CASE WHEN k.clock_mode = 'LOCAL' THEN p.ne_period_start - INTERVAL 2 HOUR

@@ -1,4 +1,4 @@
--- Mistake: Applies outage starts and ends one at a time, starts first at equal timestamps, so the peak is overstated by a site that had already recovered (violates M2).
+-- Mistake: Applies outage starts and ends one at a time, starts first at equal timestamps, so the peak is overstated by a site that had already recovered (violates M1).
 WITH ev AS (
     SELECT site_id, alarm_name, event_type, event_ts_utc,
            LAG(event_type) OVER (PARTITION BY site_id, alarm_name ORDER BY event_ts_utc) AS prev_type

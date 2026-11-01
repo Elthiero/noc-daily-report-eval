@@ -1,4 +1,4 @@
--- Mistake: Ignores the clock configuration (violates P2).
+-- Mistake: Ignores the clock configuration (violates P1).
 WITH pm AS (
     SELECT p.*, c.site_id, c.technology, s.district,
            p.ne_period_start AS period_utc

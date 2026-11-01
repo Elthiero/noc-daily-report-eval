@@ -1,7 +1,6 @@
-Write the **generator usage** section of the daily report.
-
-For every `GRID_GEN` site, compute the generator run hours of the report day
-with rule R1. Sites with no run time get 0.
+Write the **generator usage** section of the daily report: the generator run
+hours of the report day for every `GRID_GEN` site (0 if the generator did not
+run).
 
 Return exactly these columns:
 

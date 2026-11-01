@@ -1,4 +1,4 @@
--- Mistake: Divides by all 96 periods of the day, so missing files count as downtime (violates P5/K3).
+-- Mistake: Divides by all 96 periods of the day, so missing files count as downtime (violates P3/K3).
 WITH pm AS (
     SELECT p.*, c.site_id, c.technology, s.district,
            CASE WHEN k.clock_mode = 'LOCAL' THEN p.ne_period_start - INTERVAL 2 HOUR

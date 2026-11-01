@@ -1,4 +1,4 @@
--- Mistake: Leaves out alarm instances that have no CLEAR (violates E3).
+-- Mistake: Leaves out alarm instances that have no CLEAR (violates E1/E2).
 WITH ev AS (
     SELECT site_id, alarm_name, event_type, event_ts_utc,
            LAG(event_type) OVER (PARTITION BY site_id, alarm_name ORDER BY event_ts_utc) AS prev_type

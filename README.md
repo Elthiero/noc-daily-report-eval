@@ -38,10 +38,12 @@ unsynchronized data caused trouble.]
    70,700 fifteen-minute counter rows, 151 alarm messages, an alarm
    correlation table and 654 generator meter readings, covering a day and a
    half. All data is synthetic.
-2. `docs/data_dictionary.md` is the NOC's data guide: tables, KPI definitions
-   and every rule the grader relies on (clock configuration, re-collected files,
-   missing files, alarm instance logic, flap merging, root cause priority,
-   meter resets, network availability, alarm correlation, battery backup).
+2. `docs/data_dictionary.md` is the NOC's data guide: the tables and a precise
+   definition of every term the report uses (network element clocks,
+   re-collected files, alarm state and instances, outages, root cause, network
+   availability, trouble tickets, battery backup, major incidents, power
+   exposure, generator meters). Every answer key follows from these
+   definitions.
 3. Each task is one section of the daily report (`tasks/<id>/instruction.md`).
    The model receives the data guide, the schema, a few sample rows and the
    request, and must answer with one DuckDB SQL query.
@@ -50,6 +52,23 @@ unsynchronized data caused trouble.]
 
 The model never sees reference solutions, expected results or the grader. The
 prompt is identical for every model and saved with each run.
+
+## Design choice: definitions, not warnings
+
+Real operator documentation defines terms; it does not list the mistakes
+people make with them. The data guide follows that: every term has an exact
+definition, so each answer is defensible, but no sentence points at a
+pitfall. For example, power alarm minutes are defined as "the minutes of the
+report day during which at least one power alarm is active"; the guide does
+not add "overlapping alarms count once". Knowing where the definition bites
+(overlaps, ties at the same second, alarms with no clear, sites with no
+generator) is the expertise being tested.
+
+An earlier version of the guide also listed those pitfalls explicitly. It is
+kept as `docs/data_dictionary_with_warnings.md` and can be used with
+`run_eval.py --guide with_warnings`, to measure how much the warnings help.
+The task requests are written the same way, as a shift lead would ask, with
+no rule numbers.
 
 ## Tasks
 
@@ -194,7 +213,9 @@ Pinned versions: duckdb 2.0.0, requests 2.34.2, pytz 2026.6.
 These single-trial runs were used to check that the tasks are fair and hard
 enough. They are kept in `results/` for transparency. They were made on an
 earlier version of the dataset (before the expert-tier scenarios were added on
-31 October), so their exact numbers differ from the current answer keys.
+31 October) and with the guide that still listed the pitfalls (now
+`--guide with_warnings`), so their exact numbers differ from the current
+answer keys.
 
 Easy tier (T01 to T04, T07): [TO FILL: easy-tier runs on the final models.]
 
@@ -227,7 +248,7 @@ Include at least one task where a model came close.]
 ## Cost and runtime
 
 - Grader validation: under a minute, free.
-- Each prompt is about 15,000 to 16,000 characters: roughly 4,000 to 6,500
+- Each prompt is about 12,000 to 13,500 characters: roughly 3,000 to 5,500
   input tokens depending on the model's tokenizer.
 - Claude Sonnet 5.5, hard tier, 1 trial: about 29,000 input and 18,000 output
   tokens in total (token counts in each transcript).
@@ -269,7 +290,8 @@ was fixed before any model was run.
 ```
 data/generate.py               deterministic synthetic data generator
 data/generated/*.csv           the generated exports
-docs/data_dictionary.md        NOC data guide given to every model
+docs/data_dictionary.md        NOC data guide given to every model (definitions)
+docs/data_dictionary_with_warnings.md  earlier guide that also lists the pitfalls (comparison only)
 tasks/<id>/instruction.md      the report request given to the model
 tasks/<id>/task.json           output columns, keys, tolerances, rules tested
 tasks/<id>/reference.sql       reference solution (never shown to models)
