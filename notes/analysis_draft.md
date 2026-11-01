@@ -145,3 +145,58 @@ fix below. These runs are now pilots, not final.
   `tasks/T01_voice_kpis/wrong/w5_dedup_before_clock_conversion.sql`.
 - This is good material for the README "expert review" section: it shows the
   failures were checked, and one was traced to our own wording and fixed.
+
+## Final runs (1 Nov night), definitions guide, fingerprint 53142634356f
+
+Runs: `final_gpt55` (3 trials, done), `final_claude_sonnet55` (1 trial),
+`final_gemini31pro` (trials 1 and 2 done, trial 3 blocked by a Gemini rate
+limit), `final_gemma` (blocked by a rate limit after 4 graded trials).
+
+12 failed trials from the three frontier models. Every one was read from
+`failures.txt` (inspect_run.py --sql). Two SQL patterns explain 11 of them;
+in all 12 the NOC rules were understood correctly.
+
+### Pattern A: "no matching row" read as "the whole interval" (9 of 12)
+A LEFT JOIN finds no outage (or no generator run), the columns are NULL, and
+DuckDB's GREATEST/LEAST ignore the NULL, so the overlap becomes the full
+interval instead of 0.
+- T08 network availability: GPT-5.5 trial 2, Claude trial 1, Gemini trial 2.
+  The three labs return IDENTICAL wrong numbers (Gasabo 96.532 instead of
+  97.968, Kicukiro 90.924 instead of 94.222): every missing counter file is
+  counted as 15 minutes down.
+- T10 battery backup: GPT-5.5 trials 1 and 3, Claude trial 1. The 5 outages at
+  grid-only sites (S001, S017, S041, S049, S057) get 0 battery minutes instead
+  of 275, 105, 40, 42, 45. Same 0.375 score every time.
+- T11 site daily report: GPT-5.5 trial 3, Gemini trials 1 and 2. Same mistake
+  inside the availability column (S001 90.694 instead of 92.082), which also
+  flips sites like S003 and S008 from GREEN to RED.
+- Note GPT-5.5 trial 3 of T08 avoided it (`CASE WHEN o.site_id IS NULL THEN 0`):
+  the model knows the fix but does not apply it consistently.
+
+### Pattern B: window function after WHERE (3 of 12)
+`LEAD(event_ts_utc) ... FROM ... WHERE event_type = 'RAISE'`: the CLEAR rows are
+filtered out before LEAD runs, so each alarm instance ends at the next RAISE
+instead of its CLEAR.
+- GPT-5.5 T06 trial 2: a MAINS FAILURE "still active" makes S006's outage POWER
+  instead of EQUIPMENT; S026 and S042 second outages get merged into the first.
+- GPT-5.5 T08 trial 3: outages too long, availability slightly low everywhere
+  (score 0.125, the closest miss).
+- Gemini T11 trial 2: S004 1440 outage minutes instead of 101, S002 1059
+  instead of 95 (plus pattern A in availability).
+
+### Open model: Gemma 4 31B, T05 trial 1 (dialect)
+Pairs RAISE and CLEAR with `(seq - 1) / 2`. In DuckDB `/` is float division
+(`//` is integer division), so every event becomes its own zero-length
+instance and no outage survives: all rows missing (score 0). A SQL dialect
+mistake, not a NOC one. The prompt names DuckDB, so it is fair.
+
+### What it means (for Thierry to rewrite)
+- Pass rates hide the pattern: GPT-5.5 passed 80% of trials, but only 60% of
+  tasks in all 3 trials, and T08/T10/T11 are the tasks that reconcile two
+  sources (counters with alarms, mains with generator).
+- The failing step is never a NOC rule. It is handling ABSENT data: a period
+  with no outage, a site with no generator, an alarm whose CLEAR was filtered
+  away. In a real NOC this is exactly the "missing data" problem from ZTE.
+- Sanity checks a shift lead would make (availability below the counter-only
+  value; 0 minutes of battery at a site that stayed up 4.5 hours without grid)
+  would have caught every pattern A failure.

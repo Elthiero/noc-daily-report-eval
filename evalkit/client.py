@@ -18,6 +18,7 @@ from the provider's model list. Each provider's base URL can be overridden with
 <PREFIX>_BASE_URL (for example GEMINI_BASE_URL) if it changes.
 """
 import os
+import re
 import time
 
 import requests
@@ -91,26 +92,40 @@ class ChatClient:
             body["usage"] = {"include": True}  # OpenRouter returns the cost in USD
         headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
         last_err = None
-        for attempt in range(retries):
+        attempt, rate_waits = 0, 0
+        while attempt < retries:
             try:
                 t0 = time.time()
                 r = requests.post(f"{base_url}/chat/completions", json=body,
                                   headers=headers, timeout=self.timeout)
                 latency = time.time() - t0
-                if r.status_code == 429 and ("per-day" in r.text.lower() or "per day" in r.text.lower()):
-                    # daily quota (e.g. OpenRouter free models: 50 requests/day): retrying
-                    # now cannot help; fail fast so the run ends and --resume continues later
-                    raise RuntimeError(f"daily request limit reached: {r.text[:300]}")
-                if r.status_code == 429 or r.status_code >= 500:
+                if r.status_code == 429:
+                    info = rate_limit_info(r)
+                    if info["daily"]:
+                        # daily quota (OpenRouter free models: 50 requests/day; Gemini API
+                        # "PerDay" quotas): retrying now cannot help. Fail fast so the run
+                        # stops and --resume continues after the reset.
+                        raise RuntimeError(f"daily request limit reached: {info['summary']}")
+                    if rate_waits < 8:
+                        # per-minute limit: wait as long as the provider asks, then retry
+                        # without using up one of the normal retries
+                        rate_waits += 1
+                        last_err = f"HTTP 429: {info['summary']}"
+                        time.sleep(min(max(info["wait_s"] or 20, 5) + 2, 120))
+                        continue
+                    raise RuntimeError(f"rate limit still hit after {rate_waits} waits: {info['summary']}")
+                if r.status_code >= 500:
                     last_err = f"HTTP {r.status_code}: {r.text[:300]}"
-                    time.sleep(10 * (attempt + 1))
+                    attempt += 1
+                    time.sleep(10 * attempt)
                     continue
                 if r.status_code >= 400:
                     raise RuntimeError(f"HTTP {r.status_code}: {r.text[:500]}")
                 data = r.json()
                 if "choices" not in data:
                     last_err = f"no choices in response: {str(data)[:300]}"
-                    time.sleep(10 * (attempt + 1))
+                    attempt += 1
+                    time.sleep(10 * attempt)
                     continue
                 msg = data["choices"][0]["message"]
                 usage = data.get("usage") or {}
@@ -125,5 +140,30 @@ class ChatClient:
                 }
             except requests.RequestException as e:
                 last_err = str(e)
-                time.sleep(10 * (attempt + 1))
+                attempt += 1
+                time.sleep(10 * attempt)
         raise RuntimeError(f"API call failed after {retries} attempts: {last_err}")
+
+
+def rate_limit_info(r):
+    """Read a 429 answer: is it a daily quota, how long to wait, and which limit.
+    Google puts the limit name and the wait after the first few hundred characters
+    and writes 'PerDay' as one word, so look at the whole body."""
+    text = r.text or ""
+    low = text.lower()
+    daily = any(w in low for w in ("per-day", "per day", "perday", "requests_per_day", "daily"))
+    wait = None
+    m = re.search(r'"retryDelay"\s*:\s*"([\d.]+)s"', text) or re.search(r"retry in ([\d.]+)\s*s", low)
+    if m:
+        wait = float(m.group(1))
+    elif r.headers.get("Retry-After", "").replace(".", "", 1).isdigit():
+        wait = float(r.headers["Retry-After"])
+    limits = re.findall(r"Quota exceeded for metric: ([^\n\\\"]+)", text)
+    limits += re.findall(r'"quotaId"\s*:\s*"([^"]+)"', text)
+    if limits:
+        summary = "limit: " + "; ".join(dict.fromkeys(s.strip() for s in limits))
+    else:
+        summary = " ".join(text.split())[:300]
+    if wait:
+        summary += f" (provider asks to wait {wait:.0f}s)"
+    return {"daily": daily, "wait_s": wait, "summary": summary}
