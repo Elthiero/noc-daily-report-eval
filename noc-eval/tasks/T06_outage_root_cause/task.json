@@ -1,0 +1,28 @@
+{
+  "id": "T06_outage_root_cause",
+  "title": "Root cause of each site outage",
+  "difficulty": "hard",
+  "rules_tested": [
+    "G2",
+    "L1",
+    "L2",
+    "L3",
+    "L5"
+  ],
+  "columns": [
+    {
+      "name": "site_id",
+      "kind": "string",
+      "key": true
+    },
+    {
+      "name": "outage_start_utc",
+      "kind": "timestamp",
+      "key": true
+    },
+    {
+      "name": "root_cause",
+      "kind": "string"
+    }
+  ]
+}

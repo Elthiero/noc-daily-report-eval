@@ -1,0 +1,28 @@
+{
+  "id": "T03_data_traffic",
+  "title": "Daily data traffic by district and technology",
+  "difficulty": "medium",
+  "rules_tested": [
+    "G2",
+    "P1",
+    "P2",
+    "K4"
+  ],
+  "columns": [
+    {
+      "name": "district",
+      "kind": "string",
+      "key": true
+    },
+    {
+      "name": "technology",
+      "kind": "string",
+      "key": true
+    },
+    {
+      "name": "data_gb",
+      "kind": "number",
+      "tol": 0.001
+    }
+  ]
+}

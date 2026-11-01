@@ -1,0 +1,29 @@
+{
+  "id": "T13_power_exposure",
+  "title": "Power exposure: overlapping power alarms and unprotected time",
+  "difficulty": "expert",
+  "rules_tested": [
+    "G2",
+    "L1",
+    "L2",
+    "E1",
+    "E2"
+  ],
+  "columns": [
+    {
+      "name": "site_id",
+      "kind": "string",
+      "key": true
+    },
+    {
+      "name": "power_alarm_minutes",
+      "kind": "number",
+      "tol": 0.01
+    },
+    {
+      "name": "unprotected_minutes",
+      "kind": "number",
+      "tol": 0.01
+    }
+  ]
+}

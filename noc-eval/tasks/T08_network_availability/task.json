@@ -1,0 +1,27 @@
+{
+  "id": "T08_network_availability",
+  "title": "District network availability from counters and alarms",
+  "difficulty": "hard",
+  "rules_tested": [
+    "G2",
+    "P1",
+    "P2",
+    "P3",
+    "L1",
+    "L2",
+    "L3",
+    "N1"
+  ],
+  "columns": [
+    {
+      "name": "district",
+      "kind": "string",
+      "key": true
+    },
+    {
+      "name": "network_availability_pct",
+      "kind": "number",
+      "tol": 0.001
+    }
+  ]
+}
