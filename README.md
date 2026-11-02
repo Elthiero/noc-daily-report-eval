@@ -1,25 +1,40 @@
 # Green Dashboard, Wrong Network: a NOC Daily Report Eval
 
-**Author:** Thierry Donambi (Elthiero), former NOC Technician L1 (Rwanda)
-**Event:** micro1 Eval Hackathon, October to November 2026
+- **Author:** Thierry Donambi (Elthiero), former NOC Technician L1 (Rwanda)
+- **Event:** micro1 Eval Hackathon, October to November 2026
+- **Video walkthrough (5 min):** VIDEO_LINK_GOES_HERE
 
-## What it tests
+## Short description
+
+Green Dashboard, Wrong Network tests whether frontier models can write the SQL
+behind a mobile operator's NOC daily report. A fictional Rwandan operator's raw
+exports (15-minute counters, alarms, clock settings, generator meters) are
+generated deterministically in DuckDB, with the problems real NOC engineers
+deal with: missing files, clocks in the wrong time zone, re-collected files,
+and duplicate or uncleared alarms. There are 10 tasks and a deterministic
+row-level grader, validated against an independent Python implementation and
+53 deliberately wrong solutions. Final runs: Gemini 3.1 Pro 90%, GPT-5.5 80%
+(only 60% of tasks passed in all 3 trials), Claude Sonnet 5.5 80%. **Key
+finding:** in at least one trial each, all three labs returned the identical
+wrong network availability.
+They read the NOC definitions correctly but fail on data that is not there, and
+never sanity-check their output.
+
+## What it tests and why it matters
 
 Whether frontier AI models can produce the **daily operations report of a
 mobile network operations center (NOC)** from raw network management exports,
 applying every documented rule correctly. The model writes the SQL behind each
-section of the report: voice KPIs, counter availability, data traffic, worst
-cells, site outages, outage root cause, generator usage, network availability,
-trouble tickets and battery backup.
+section of the report: voice KPIs, site outages, outage root cause, generator
+usage, network availability, trouble tickets and battery backup, plus three
+expert tasks: the full site daily report, major incidents and power exposure.
 
 Every task is built around the three problems that make real NOC reports
 wrong while still looking fine: **missing data, incorrect data, and data that
 is out of sync**. A query that ignores them runs without errors and returns a
 plausible, green-looking dashboard. The numbers are simply wrong.
 
-## Who it is for and why it matters
-
-NOC engineers, network performance analysts and the data teams who automate
+**Who it is for:** NOC engineers, network performance analysts and the data teams who automate
 their reports. The daily report decides which sites get a field visit, which
 cells get optimized, how much diesel is ordered and what management believes
 about network quality. A report that shifts two hours of traffic into the
@@ -27,9 +42,13 @@ wrong day, counts a re-collected counter file twice, blames transmission for a
 power failure, or loses an outage that crossed midnight sends people and money
 to the wrong place. AI is increasingly used to write exactly these queries.
 
-I spent six months as a NOC L1 technician in Rwanda, building the daily KPI
-report in Excel every morning from the network management system. Three problems came back again and again: missing counter periods,
-network elements with their clock in the wrong time zone, and KPIs that
+## Domain and expertise
+
+Domain: telecom network operations (NOC daily reporting: KPIs, alarms, outages,
+power and transmission). I spent six months as a NOC L1 technician in Rwanda,
+building the daily KPI report in Excel every morning from the network
+management system. Three problems came back again and again: missing counter
+periods, network elements with their clock in the wrong time zone, and KPIs that
 disagreed with the alarms. When a wrong number slipped through, managers got a
 wrong picture of the network, a field team could go to the wrong site, and the
 report had to be corrected and re-sent.
@@ -177,10 +196,21 @@ Current status: all checks pass.
 
 ## How to run
 
-Requirements: Python 3.10 or newer.
+Requirements: Python 3.10 or newer. No API key is needed to check the eval.
+
+One command, from a fresh clone (installs, validates the graders, runs the
+free answer-key smoke test, about a minute):
 
 ```bash
-pip install -r requirements.txt
+python3 -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt && python validate_graders.py && python run_eval.py --models oracle --trials 1
+```
+
+It must print `ALL GRADER CHECKS PASSED`, eval fingerprint `53142634356f`
+and 100% for `oracle`. To run real models, copy `.env.example` to `.env` and
+fill in only the keys you use (`run_eval.py` reads `.env` automatically;
+shell variables also work). Then:
+
+```bash
 
 python data/generate.py          # optional: regenerate the data (byte-identical)
 python validate_graders.py       # validate the graders
@@ -238,7 +268,8 @@ Pinned versions: duckdb 2.0.0, requests 2.34.2, pytz 2026.6.
 
 ## Results
 
-Final runs: the 10 tasks (T01, T05 to T13), the definitions guide, eval
+Final runs, made on 1 and 2 November 2026 (Kigali time): the 10 tasks (T01,
+T05 to T13), the definitions guide, eval
 fingerprint `53142634356f`, provider default temperature, up to 32,000 output
 tokens, and up to 2 repairs when a query fails to run (the model sees only the
 error message). Every trial is in `results/final_*/`. For a browsable view of
@@ -407,7 +438,13 @@ runs.
 
 ## Cost and runtime
 
-- Grader validation: under a minute, free.
+- Grader validation and the oracle smoke test: about a minute, free.
+- Model time per trial (API time summed from the transcripts, repairs
+  included): Gemini 3.1 Pro 121 s on average (max 194 s), GPT-5.5 53 s (max
+  101 s), Claude Sonnet 5.5 31 s (max 92 s). A full run of 10 tasks x 3 trials
+  is about 61 minutes of model time for Gemini, 27 for GPT-5.5 and about 15
+  for Claude (estimated from its 10 trials); `--workers 2` or more runs trials in parallel and divides the wall
+  time accordingly (mind the provider's rate limits).
 - Each prompt is about 12,000 to 13,500 characters: roughly 3,000 to 5,500
   input tokens depending on the model's tokenizer.
 - Claude Sonnet 5.5, hard tier, 1 trial: about 29,000 input and 18,000 output
@@ -429,7 +466,7 @@ runs.
   shows $3.48 because its first 19 trials were priced before that fix; the
   $7.42 above is recomputed from the saved token counts.
 
-## Provenance
+## Prior work and sources
 
 - All data is synthetic, generated by `data/generate.py` (seed 20261027).
   Inyenyeri Telecom is fictional. No data from any vendor, operator or client
