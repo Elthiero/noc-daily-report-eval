@@ -2,7 +2,7 @@
 
 - **Author:** Thierry Donambi (Elthiero), former NOC Technician L1 (Rwanda)
 - **Event:** micro1 Eval Hackathon, October to November 2026
-- **Video walkthrough (5 min):** 
+- **Video walkthrough (5 min):** [Watch the demo here](https://drive.google.com/file/d/1zwtoFfx0JB2EuPIYmmmMenIaFC_oTOJd/view?usp=sharing)
 
 ## Short description
 
