@@ -1,0 +1,55 @@
+{
+  "model": "oracle",
+  "task": "T07_generator_run_hours",
+  "trial": 1,
+  "passed": true,
+  "score": 1.0,
+  "attempts_used": 1,
+  "first_attempt_passed": true,
+  "truncated_attempts": 0,
+  "grade": {
+    "passed": true,
+    "score": 1.0,
+    "matched": 18,
+    "expected_rows": 18,
+    "returned_rows": 18,
+    "problems": []
+  },
+  "extracted_sql": "WITH r AS (\n    SELECT DISTINCT site_id, reading_ts_utc, run_hours_meter\n    FROM genset_readings\n    WHERE reading_ts_utc >= TIMESTAMP '2026-10-26 22:00:00'\n      AND reading_ts_utc <= TIMESTAMP '2026-10-27 22:00:00'\n),\nsteps AS (\n    SELECT site_id, run_hours_meter AS v,\n           LAG(run_hours_meter) OVER (PARTITION BY site_id ORDER BY reading_ts_utc) AS pv\n    FROM r\n)\nSELECT s.site_id,\n       ROUND(COALESCE(SUM(CASE WHEN steps.pv IS NULL THEN 0\n                               WHEN steps.v < steps.pv THEN steps.v\n                               ELSE steps.v - steps.pv END), 0), 2) AS run_hours\nFROM sites s\nLEFT JOIN steps ON steps.site_id = s.site_id\nWHERE s.power_type = 'GRID_GEN'\nGROUP BY s.site_id",
+  "response": {
+    "content": "```sql\nWITH r AS (\n    SELECT DISTINCT site_id, reading_ts_utc, run_hours_meter\n    FROM genset_readings\n    WHERE reading_ts_utc >= TIMESTAMP '2026-10-26 22:00:00'\n      AND reading_ts_utc <= TIMESTAMP '2026-10-27 22:00:00'\n),\nsteps AS (\n    SELECT site_id, run_hours_meter AS v,\n           LAG(run_hours_meter) OVER (PARTITION BY site_id ORDER BY reading_ts_utc) AS pv\n    FROM r\n)\nSELECT s.site_id,\n       ROUND(COALESCE(SUM(CASE WHEN steps.pv IS NULL THEN 0\n                               WHEN steps.v < steps.pv THEN steps.v\n                               ELSE steps.v - steps.pv END), 0), 2) AS run_hours\nFROM sites s\nLEFT JOIN steps ON steps.site_id = s.site_id\nWHERE s.power_type = 'GRID_GEN'\nGROUP BY s.site_id\n\n```",
+    "reasoning": null,
+    "finish_reason": "stop",
+    "model_reported": "oracle",
+    "usage": {},
+    "cost_usd": 0.0,
+    "latency_s": 0
+  },
+  "attempts": [
+    {
+      "attempt": 1,
+      "response": {
+        "content": "```sql\nWITH r AS (\n    SELECT DISTINCT site_id, reading_ts_utc, run_hours_meter\n    FROM genset_readings\n    WHERE reading_ts_utc >= TIMESTAMP '2026-10-26 22:00:00'\n      AND reading_ts_utc <= TIMESTAMP '2026-10-27 22:00:00'\n),\nsteps AS (\n    SELECT site_id, run_hours_meter AS v,\n           LAG(run_hours_meter) OVER (PARTITION BY site_id ORDER BY reading_ts_utc) AS pv\n    FROM r\n)\nSELECT s.site_id,\n       ROUND(COALESCE(SUM(CASE WHEN steps.pv IS NULL THEN 0\n                               WHEN steps.v < steps.pv THEN steps.v\n                               ELSE steps.v - steps.pv END), 0), 2) AS run_hours\nFROM sites s\nLEFT JOIN steps ON steps.site_id = s.site_id\nWHERE s.power_type = 'GRID_GEN'\nGROUP BY s.site_id\n\n```",
+        "reasoning": null,
+        "finish_reason": "stop",
+        "model_reported": "oracle",
+        "usage": {},
+        "cost_usd": 0.0,
+        "latency_s": 0
+      },
+      "extracted_sql": "WITH r AS (\n    SELECT DISTINCT site_id, reading_ts_utc, run_hours_meter\n    FROM genset_readings\n    WHERE reading_ts_utc >= TIMESTAMP '2026-10-26 22:00:00'\n      AND reading_ts_utc <= TIMESTAMP '2026-10-27 22:00:00'\n),\nsteps AS (\n    SELECT site_id, run_hours_meter AS v,\n           LAG(run_hours_meter) OVER (PARTITION BY site_id ORDER BY reading_ts_utc) AS pv\n    FROM r\n)\nSELECT s.site_id,\n       ROUND(COALESCE(SUM(CASE WHEN steps.pv IS NULL THEN 0\n                               WHEN steps.v < steps.pv THEN steps.v\n                               ELSE steps.v - steps.pv END), 0), 2) AS run_hours\nFROM sites s\nLEFT JOIN steps ON steps.site_id = s.site_id\nWHERE s.power_type = 'GRID_GEN'\nGROUP BY s.site_id",
+      "grade": {
+        "passed": true,
+        "score": 1.0,
+        "matched": 18,
+        "expected_rows": 18,
+        "returned_rows": 18,
+        "problems": []
+      },
+      "truncated": false
+    }
+  ],
+  "api_error": null,
+  "timestamp_utc": "2026-11-08T23:01:11+00:00",
+  "prompt_file": "prompts/T07_generator_run_hours.txt"
+}

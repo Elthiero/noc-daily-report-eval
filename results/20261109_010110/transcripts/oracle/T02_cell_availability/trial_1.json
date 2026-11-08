@@ -1,0 +1,55 @@
+{
+  "model": "oracle",
+  "task": "T02_cell_availability",
+  "trial": 1,
+  "passed": true,
+  "score": 1.0,
+  "attempts_used": 1,
+  "first_attempt_passed": true,
+  "truncated_attempts": 0,
+  "grade": {
+    "passed": true,
+    "score": 1.0,
+    "matched": 498,
+    "expected_rows": 498,
+    "returned_rows": 498,
+    "problems": []
+  },
+  "extracted_sql": "WITH pm AS (\n    SELECT p.*, c.site_id, c.technology, s.district,\n           CASE WHEN k.clock_mode = 'LOCAL' THEN p.ne_period_start - INTERVAL 2 HOUR\n                ELSE p.ne_period_start END AS period_utc\n    FROM pm_cell_15min p\n    JOIN cells c ON c.cell_id = p.cell_id\n    JOIN sites s ON s.site_id = c.site_id\n    JOIN ne_clock_config k\n      ON k.site_id = c.site_id\n     AND p.collected_at_utc >= k.valid_from_utc\n     AND (k.valid_to_utc IS NULL OR p.collected_at_utc < k.valid_to_utc)\n),\nlatest AS (\n    SELECT * FROM pm\n    QUALIFY ROW_NUMBER() OVER (PARTITION BY cell_id, period_utc ORDER BY collected_at_utc DESC) = 1\n),\nday AS (\n    SELECT * FROM latest\n    WHERE period_utc >= TIMESTAMP '2026-10-26 22:00:00'\n      AND period_utc <  TIMESTAMP '2026-10-27 22:00:00'\n)\nSELECT cell_id, COUNT(*) AS collected_rops,\n       ROUND(100.0 * SUM(900 - unavailable_seconds) / (900 * COUNT(*)), 2) AS availability_pct\nFROM day GROUP BY cell_id",
+  "response": {
+    "content": "```sql\nWITH pm AS (\n    SELECT p.*, c.site_id, c.technology, s.district,\n           CASE WHEN k.clock_mode = 'LOCAL' THEN p.ne_period_start - INTERVAL 2 HOUR\n                ELSE p.ne_period_start END AS period_utc\n    FROM pm_cell_15min p\n    JOIN cells c ON c.cell_id = p.cell_id\n    JOIN sites s ON s.site_id = c.site_id\n    JOIN ne_clock_config k\n      ON k.site_id = c.site_id\n     AND p.collected_at_utc >= k.valid_from_utc\n     AND (k.valid_to_utc IS NULL OR p.collected_at_utc < k.valid_to_utc)\n),\nlatest AS (\n    SELECT * FROM pm\n    QUALIFY ROW_NUMBER() OVER (PARTITION BY cell_id, period_utc ORDER BY collected_at_utc DESC) = 1\n),\nday AS (\n    SELECT * FROM latest\n    WHERE period_utc >= TIMESTAMP '2026-10-26 22:00:00'\n      AND period_utc <  TIMESTAMP '2026-10-27 22:00:00'\n)\nSELECT cell_id, COUNT(*) AS collected_rops,\n       ROUND(100.0 * SUM(900 - unavailable_seconds) / (900 * COUNT(*)), 2) AS availability_pct\nFROM day GROUP BY cell_id\n\n```",
+    "reasoning": null,
+    "finish_reason": "stop",
+    "model_reported": "oracle",
+    "usage": {},
+    "cost_usd": 0.0,
+    "latency_s": 0
+  },
+  "attempts": [
+    {
+      "attempt": 1,
+      "response": {
+        "content": "```sql\nWITH pm AS (\n    SELECT p.*, c.site_id, c.technology, s.district,\n           CASE WHEN k.clock_mode = 'LOCAL' THEN p.ne_period_start - INTERVAL 2 HOUR\n                ELSE p.ne_period_start END AS period_utc\n    FROM pm_cell_15min p\n    JOIN cells c ON c.cell_id = p.cell_id\n    JOIN sites s ON s.site_id = c.site_id\n    JOIN ne_clock_config k\n      ON k.site_id = c.site_id\n     AND p.collected_at_utc >= k.valid_from_utc\n     AND (k.valid_to_utc IS NULL OR p.collected_at_utc < k.valid_to_utc)\n),\nlatest AS (\n    SELECT * FROM pm\n    QUALIFY ROW_NUMBER() OVER (PARTITION BY cell_id, period_utc ORDER BY collected_at_utc DESC) = 1\n),\nday AS (\n    SELECT * FROM latest\n    WHERE period_utc >= TIMESTAMP '2026-10-26 22:00:00'\n      AND period_utc <  TIMESTAMP '2026-10-27 22:00:00'\n)\nSELECT cell_id, COUNT(*) AS collected_rops,\n       ROUND(100.0 * SUM(900 - unavailable_seconds) / (900 * COUNT(*)), 2) AS availability_pct\nFROM day GROUP BY cell_id\n\n```",
+        "reasoning": null,
+        "finish_reason": "stop",
+        "model_reported": "oracle",
+        "usage": {},
+        "cost_usd": 0.0,
+        "latency_s": 0
+      },
+      "extracted_sql": "WITH pm AS (\n    SELECT p.*, c.site_id, c.technology, s.district,\n           CASE WHEN k.clock_mode = 'LOCAL' THEN p.ne_period_start - INTERVAL 2 HOUR\n                ELSE p.ne_period_start END AS period_utc\n    FROM pm_cell_15min p\n    JOIN cells c ON c.cell_id = p.cell_id\n    JOIN sites s ON s.site_id = c.site_id\n    JOIN ne_clock_config k\n      ON k.site_id = c.site_id\n     AND p.collected_at_utc >= k.valid_from_utc\n     AND (k.valid_to_utc IS NULL OR p.collected_at_utc < k.valid_to_utc)\n),\nlatest AS (\n    SELECT * FROM pm\n    QUALIFY ROW_NUMBER() OVER (PARTITION BY cell_id, period_utc ORDER BY collected_at_utc DESC) = 1\n),\nday AS (\n    SELECT * FROM latest\n    WHERE period_utc >= TIMESTAMP '2026-10-26 22:00:00'\n      AND period_utc <  TIMESTAMP '2026-10-27 22:00:00'\n)\nSELECT cell_id, COUNT(*) AS collected_rops,\n       ROUND(100.0 * SUM(900 - unavailable_seconds) / (900 * COUNT(*)), 2) AS availability_pct\nFROM day GROUP BY cell_id",
+      "grade": {
+        "passed": true,
+        "score": 1.0,
+        "matched": 498,
+        "expected_rows": 498,
+        "returned_rows": 498,
+        "problems": []
+      },
+      "truncated": false
+    }
+  ],
+  "api_error": null,
+  "timestamp_utc": "2026-11-08T23:01:10+00:00",
+  "prompt_file": "prompts/T02_cell_availability.txt"
+}

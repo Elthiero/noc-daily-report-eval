@@ -1,0 +1,55 @@
+{
+  "model": "oracle",
+  "task": "T09_trouble_tickets",
+  "trial": 1,
+  "passed": true,
+  "score": 1.0,
+  "attempts_used": 1,
+  "first_attempt_passed": true,
+  "truncated_attempts": 0,
+  "grade": {
+    "passed": true,
+    "score": 1.0,
+    "matched": 29,
+    "expected_rows": 29,
+    "returned_rows": 29,
+    "problems": []
+  },
+  "extracted_sql": "WITH ev AS (\n    SELECT site_id, alarm_name, event_type, event_ts_utc,\n           LAG(event_type) OVER (PARTITION BY site_id, alarm_name ORDER BY event_ts_utc) AS prev_type\n    FROM alarm_events\n),\neffective AS (\n    -- L2: keep only messages that change the alarm state (drops duplicate\n    -- raises and orphan clears)\n    SELECT * FROM ev\n    WHERE (prev_type IS NULL AND event_type = 'RAISE')\n       OR (prev_type IS NOT NULL AND event_type <> prev_type)\n),\ninst AS (\n    SELECT site_id, alarm_name, start_ts, end_ts FROM (\n        SELECT site_id, alarm_name, event_type, event_ts_utc AS start_ts,\n               LEAD(event_ts_utc) OVER (PARTITION BY site_id, alarm_name ORDER BY event_ts_utc) AS end_ts\n        FROM effective\n    ) WHERE event_type = 'RAISE'\n),\nsd AS (\n    SELECT site_id, start_ts, end_ts,\n           LAG(end_ts) OVER (PARTITION BY site_id ORDER BY start_ts) AS prev_end\n    FROM inst WHERE alarm_name = 'SITE DOWN'\n),\ngrp AS (\n    SELECT *, SUM(CASE WHEN prev_end IS NOT NULL AND start_ts - prev_end < INTERVAL 5 MINUTE\n                       THEN 0 ELSE 1 END) OVER (PARTITION BY site_id ORDER BY start_ts) AS gid\n    FROM sd\n),\noutage AS (\n    SELECT site_id, gid, MIN(start_ts) AS o_start,\n           CASE WHEN COUNT(end_ts) < COUNT(*) THEN NULL ELSE MAX(end_ts) END AS o_end\n    FROM grp GROUP BY site_id, gid\n),\nin_day AS (\n    SELECT * FROM outage\n    WHERE o_start < TIMESTAMP '2026-10-27 22:00:00'\n      AND (o_end IS NULL OR o_end > TIMESTAMP '2026-10-26 22:00:00')\n),\nall_inst AS (\n    SELECT site_id, alarm_name, start_ts, end_ts FROM inst WHERE alarm_name <> 'SITE DOWN'\n    UNION ALL\n    SELECT site_id, 'SITE DOWN', o_start, o_end FROM outage\n)\nSELECT c.site_id, c.alarm_name, c.start_ts AS raised_at_utc\nFROM all_inst c\nWHERE c.alarm_name <> 'GENERATOR RUNNING'\n  AND c.start_ts >= TIMESTAMP '2026-10-26 22:00:00' AND c.start_ts < TIMESTAMP '2026-10-27 22:00:00'\n  AND NOT EXISTS (\n      SELECT 1\n      FROM alarm_correlation r\n      JOIN all_inst p ON p.alarm_name = r.parent_alarm AND p.site_id = c.site_id\n      WHERE r.child_alarm = c.alarm_name\n        AND p.start_ts <= c.start_ts\n        AND (p.end_ts IS NULL OR p.end_ts > c.start_ts))",
+  "response": {
+    "content": "```sql\nWITH ev AS (\n    SELECT site_id, alarm_name, event_type, event_ts_utc,\n           LAG(event_type) OVER (PARTITION BY site_id, alarm_name ORDER BY event_ts_utc) AS prev_type\n    FROM alarm_events\n),\neffective AS (\n    -- L2: keep only messages that change the alarm state (drops duplicate\n    -- raises and orphan clears)\n    SELECT * FROM ev\n    WHERE (prev_type IS NULL AND event_type = 'RAISE')\n       OR (prev_type IS NOT NULL AND event_type <> prev_type)\n),\ninst AS (\n    SELECT site_id, alarm_name, start_ts, end_ts FROM (\n        SELECT site_id, alarm_name, event_type, event_ts_utc AS start_ts,\n               LEAD(event_ts_utc) OVER (PARTITION BY site_id, alarm_name ORDER BY event_ts_utc) AS end_ts\n        FROM effective\n    ) WHERE event_type = 'RAISE'\n),\nsd AS (\n    SELECT site_id, start_ts, end_ts,\n           LAG(end_ts) OVER (PARTITION BY site_id ORDER BY start_ts) AS prev_end\n    FROM inst WHERE alarm_name = 'SITE DOWN'\n),\ngrp AS (\n    SELECT *, SUM(CASE WHEN prev_end IS NOT NULL AND start_ts - prev_end < INTERVAL 5 MINUTE\n                       THEN 0 ELSE 1 END) OVER (PARTITION BY site_id ORDER BY start_ts) AS gid\n    FROM sd\n),\noutage AS (\n    SELECT site_id, gid, MIN(start_ts) AS o_start,\n           CASE WHEN COUNT(end_ts) < COUNT(*) THEN NULL ELSE MAX(end_ts) END AS o_end\n    FROM grp GROUP BY site_id, gid\n),\nin_day AS (\n    SELECT * FROM outage\n    WHERE o_start < TIMESTAMP '2026-10-27 22:00:00'\n      AND (o_end IS NULL OR o_end > TIMESTAMP '2026-10-26 22:00:00')\n),\nall_inst AS (\n    SELECT site_id, alarm_name, start_ts, end_ts FROM inst WHERE alarm_name <> 'SITE DOWN'\n    UNION ALL\n    SELECT site_id, 'SITE DOWN', o_start, o_end FROM outage\n)\nSELECT c.site_id, c.alarm_name, c.start_ts AS raised_at_utc\nFROM all_inst c\nWHERE c.alarm_name <> 'GENERATOR RUNNING'\n  AND c.start_ts >= TIMESTAMP '2026-10-26 22:00:00' AND c.start_ts < TIMESTAMP '2026-10-27 22:00:00'\n  AND NOT EXISTS (\n      SELECT 1\n      FROM alarm_correlation r\n      JOIN all_inst p ON p.alarm_name = r.parent_alarm AND p.site_id = c.site_id\n      WHERE r.child_alarm = c.alarm_name\n        AND p.start_ts <= c.start_ts\n        AND (p.end_ts IS NULL OR p.end_ts > c.start_ts))\n\n```",
+    "reasoning": null,
+    "finish_reason": "stop",
+    "model_reported": "oracle",
+    "usage": {},
+    "cost_usd": 0.0,
+    "latency_s": 0
+  },
+  "attempts": [
+    {
+      "attempt": 1,
+      "response": {
+        "content": "```sql\nWITH ev AS (\n    SELECT site_id, alarm_name, event_type, event_ts_utc,\n           LAG(event_type) OVER (PARTITION BY site_id, alarm_name ORDER BY event_ts_utc) AS prev_type\n    FROM alarm_events\n),\neffective AS (\n    -- L2: keep only messages that change the alarm state (drops duplicate\n    -- raises and orphan clears)\n    SELECT * FROM ev\n    WHERE (prev_type IS NULL AND event_type = 'RAISE')\n       OR (prev_type IS NOT NULL AND event_type <> prev_type)\n),\ninst AS (\n    SELECT site_id, alarm_name, start_ts, end_ts FROM (\n        SELECT site_id, alarm_name, event_type, event_ts_utc AS start_ts,\n               LEAD(event_ts_utc) OVER (PARTITION BY site_id, alarm_name ORDER BY event_ts_utc) AS end_ts\n        FROM effective\n    ) WHERE event_type = 'RAISE'\n),\nsd AS (\n    SELECT site_id, start_ts, end_ts,\n           LAG(end_ts) OVER (PARTITION BY site_id ORDER BY start_ts) AS prev_end\n    FROM inst WHERE alarm_name = 'SITE DOWN'\n),\ngrp AS (\n    SELECT *, SUM(CASE WHEN prev_end IS NOT NULL AND start_ts - prev_end < INTERVAL 5 MINUTE\n                       THEN 0 ELSE 1 END) OVER (PARTITION BY site_id ORDER BY start_ts) AS gid\n    FROM sd\n),\noutage AS (\n    SELECT site_id, gid, MIN(start_ts) AS o_start,\n           CASE WHEN COUNT(end_ts) < COUNT(*) THEN NULL ELSE MAX(end_ts) END AS o_end\n    FROM grp GROUP BY site_id, gid\n),\nin_day AS (\n    SELECT * FROM outage\n    WHERE o_start < TIMESTAMP '2026-10-27 22:00:00'\n      AND (o_end IS NULL OR o_end > TIMESTAMP '2026-10-26 22:00:00')\n),\nall_inst AS (\n    SELECT site_id, alarm_name, start_ts, end_ts FROM inst WHERE alarm_name <> 'SITE DOWN'\n    UNION ALL\n    SELECT site_id, 'SITE DOWN', o_start, o_end FROM outage\n)\nSELECT c.site_id, c.alarm_name, c.start_ts AS raised_at_utc\nFROM all_inst c\nWHERE c.alarm_name <> 'GENERATOR RUNNING'\n  AND c.start_ts >= TIMESTAMP '2026-10-26 22:00:00' AND c.start_ts < TIMESTAMP '2026-10-27 22:00:00'\n  AND NOT EXISTS (\n      SELECT 1\n      FROM alarm_correlation r\n      JOIN all_inst p ON p.alarm_name = r.parent_alarm AND p.site_id = c.site_id\n      WHERE r.child_alarm = c.alarm_name\n        AND p.start_ts <= c.start_ts\n        AND (p.end_ts IS NULL OR p.end_ts > c.start_ts))\n\n```",
+        "reasoning": null,
+        "finish_reason": "stop",
+        "model_reported": "oracle",
+        "usage": {},
+        "cost_usd": 0.0,
+        "latency_s": 0
+      },
+      "extracted_sql": "WITH ev AS (\n    SELECT site_id, alarm_name, event_type, event_ts_utc,\n           LAG(event_type) OVER (PARTITION BY site_id, alarm_name ORDER BY event_ts_utc) AS prev_type\n    FROM alarm_events\n),\neffective AS (\n    -- L2: keep only messages that change the alarm state (drops duplicate\n    -- raises and orphan clears)\n    SELECT * FROM ev\n    WHERE (prev_type IS NULL AND event_type = 'RAISE')\n       OR (prev_type IS NOT NULL AND event_type <> prev_type)\n),\ninst AS (\n    SELECT site_id, alarm_name, start_ts, end_ts FROM (\n        SELECT site_id, alarm_name, event_type, event_ts_utc AS start_ts,\n               LEAD(event_ts_utc) OVER (PARTITION BY site_id, alarm_name ORDER BY event_ts_utc) AS end_ts\n        FROM effective\n    ) WHERE event_type = 'RAISE'\n),\nsd AS (\n    SELECT site_id, start_ts, end_ts,\n           LAG(end_ts) OVER (PARTITION BY site_id ORDER BY start_ts) AS prev_end\n    FROM inst WHERE alarm_name = 'SITE DOWN'\n),\ngrp AS (\n    SELECT *, SUM(CASE WHEN prev_end IS NOT NULL AND start_ts - prev_end < INTERVAL 5 MINUTE\n                       THEN 0 ELSE 1 END) OVER (PARTITION BY site_id ORDER BY start_ts) AS gid\n    FROM sd\n),\noutage AS (\n    SELECT site_id, gid, MIN(start_ts) AS o_start,\n           CASE WHEN COUNT(end_ts) < COUNT(*) THEN NULL ELSE MAX(end_ts) END AS o_end\n    FROM grp GROUP BY site_id, gid\n),\nin_day AS (\n    SELECT * FROM outage\n    WHERE o_start < TIMESTAMP '2026-10-27 22:00:00'\n      AND (o_end IS NULL OR o_end > TIMESTAMP '2026-10-26 22:00:00')\n),\nall_inst AS (\n    SELECT site_id, alarm_name, start_ts, end_ts FROM inst WHERE alarm_name <> 'SITE DOWN'\n    UNION ALL\n    SELECT site_id, 'SITE DOWN', o_start, o_end FROM outage\n)\nSELECT c.site_id, c.alarm_name, c.start_ts AS raised_at_utc\nFROM all_inst c\nWHERE c.alarm_name <> 'GENERATOR RUNNING'\n  AND c.start_ts >= TIMESTAMP '2026-10-26 22:00:00' AND c.start_ts < TIMESTAMP '2026-10-27 22:00:00'\n  AND NOT EXISTS (\n      SELECT 1\n      FROM alarm_correlation r\n      JOIN all_inst p ON p.alarm_name = r.parent_alarm AND p.site_id = c.site_id\n      WHERE r.child_alarm = c.alarm_name\n        AND p.start_ts <= c.start_ts\n        AND (p.end_ts IS NULL OR p.end_ts > c.start_ts))",
+      "grade": {
+        "passed": true,
+        "score": 1.0,
+        "matched": 29,
+        "expected_rows": 29,
+        "returned_rows": 29,
+        "problems": []
+      },
+      "truncated": false
+    }
+  ],
+  "api_error": null,
+  "timestamp_utc": "2026-11-08T23:01:11+00:00",
+  "prompt_file": "prompts/T09_trouble_tickets.txt"
+}
